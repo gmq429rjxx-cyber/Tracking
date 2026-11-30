@@ -64,6 +64,14 @@ const dmy = iso => iso ? iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.' + iso.sl
 
 const reportDays = (a, b) => dayDiff(b, a) + 1;   // Tage inklusive Start und Ende
 /* Faktoren für den Zeitraum: m = Anzahl Monate (anteilig), y = Anteil Jahr */
+/* Budget einer Kategorie im Zeitraum, je Tag aus dem dann gültigen Plan (Budget-Historie): Monatsbudget/Tage des Monats, Jahresbudget/Tage des Jahres */
+function budgetOver(from, to, withYear, catId){
+  let t = 0; const d = parseISO(from), end = parseISO(to);
+  while (d <= end) { const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'), P = pl(k), yy = d.getFullYear();
+    t += (P.budgets[catId] || 0) / dim(k); if (withYear) t += ((P.yearBudgets || {})[catId] || 0) / ((yy % 4 === 0 && yy % 100 !== 0) || yy % 400 === 0 ? 366 : 365);
+    d.setDate(d.getDate() + 1); }
+  return t;
+}
 function budgetShare(from, to, withYear){
   let m = 0, y = 0; const d = parseISO(from), end = parseISO(to);
   while (d <= end) { const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); m += 1 / dim(k); if (withYear) { const yy = d.getFullYear(); y += 1 / ((yy % 4 === 0 && yy % 100 !== 0) || yy % 400 === 0 ? 366 : 365); } d.setDate(d.getDate() + 1); }
@@ -135,8 +143,7 @@ function buildReport(o){
     const fr = budgetShare(r.from, r.to, o.kind !== 'month');
     const pace = now >= r.to ? 1 : now < r.from ? 0 : reportDays(r.from, now) / span;
     const rows = cats().filter(c => c.kind === 'expense' && (!o.cat || (o.cat.startsWith('g:') ? (c.group || '') === o.cat.slice(2) : c.id === o.cat))).map(c => {
-      const mb = S.profile.budgets[c.id] || 0, yb = (S.profile.yearBudgets || {})[c.id] || 0;
-      return {c, b:Math.round(mb * fr.m + yb * fr.y), v:by[c.id] || 0};
+      return {c, b:Math.round(budgetOver(r.from, r.to, o.kind !== 'month', c.id)), v:by[c.id] || 0};
     }).filter(x => x.b);
     if (rows.length) {
       h2('Budget gegen Ist');

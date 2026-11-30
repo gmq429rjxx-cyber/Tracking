@@ -1,6 +1,6 @@
 // Kassabuch – Hilfsfunktionen, Datenmodell, Speicher (IndexedDB), Beispieldaten
 'use strict';
-const APP_VERSION = '2026.11.30-2';
+const APP_VERSION = '2026.11.30-3';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -195,19 +195,52 @@ function catState(c, spent, budget, pace){ if (!budget) return null; if (!isFixe
 function fixState(spent, budget){ if (spent > budget) return 'bad'; if (spent === budget) return 'ok'; return spent / budget >= 0.9 ? 'warn' : 'ok'; }   // 90–99 % knapp, genau getroffen = im Rahmen
 /* Ohne eigenes Gesamtbudget zählen nur Ausgaben in Kategorien mit Budget, sonst wäre der Vergleich schief */
 /* Basis fürs Tagesbudget: mit Fixkosten-Gruppe nur variable Kategorien, sonst Gesamtbudget minus noch fällige Daueraufträge */
+/* ---------- Budget-Historie ----------
+   Jede Budget-Änderung gilt ab einem Monat; frühere Monate behalten ihre Werte.
+   p.planHist = [{from:'YYYY-MM', budgets, yearBudgets, totalBudget, plannedIncome}] aufsteigend, erste Fassung from '0000-00'.
+   p.budgets usw. spiegeln immer die jüngste Fassung. Ohne Historie gilt einfach p selbst. */
+const planOf = x => ({budgets:Object.assign({}, x.budgets || {}), yearBudgets:Object.assign({}, x.yearBudgets || {}), totalBudget:x.totalBudget || null, plannedIncome:x.plannedIncome || null});
+/* der für Monat k gültige Plan (Standard: der angezeigte Monat) */
+function pl(k){
+  const p = S.profile, h = p.planHist; if (!Array.isArray(h) || !h.length) return p;
+  k = String(k || S.month).slice(0, 7); let v = h[0]; for (const x of h) if (x.from <= k) v = x; return v;
+}
+/* Plan als flache Felder: b:<id> Monatsbudget, y:<id> Jahresbudget, t Gesamtbudget, i geplantes Einkommen */
+function planFlat(x){ const o = {t:x.totalBudget || null, i:x.plannedIncome || null}; for (const [k, v] of Object.entries(x.budgets || {})) o['b:' + k] = v; for (const [k, v] of Object.entries(x.yearBudgets || {})) o['y:' + k] = v; return o; }
+function planSet(x, f, v){ if (f === 't') x.totalBudget = v; else if (f === 'i') x.plannedIncome = v; else { const m = f[0] === 'b' ? (x.budgets = x.budgets || {}) : (x.yearBudgets = x.yearBudgets || {}), id = f.slice(2); if (v == null) delete m[id]; else m[id] = v; } }
+/* Plan ab Monat m ändern: fn(fassung) ändert die Fassung ab m. Spätere Fassungen übernehmen die Änderung je Feld,
+   solange sie dort noch den alten Wert hatten; ein später eigens gesetzter Wert bleibt. Monate vor m bleiben unangetastet. */
+function planEdit(p, m, fn){
+  m = String(m).slice(0, 7);
+  const h = Array.isArray(p.planHist) && p.planHist.length ? p.planHist : [Object.assign({from:'0000-00'}, planOf(p))];
+  if (!h.some(x => x.from === m)) { let base = h[0]; for (const x of h) if (x.from <= m) base = x; h.push(Object.assign({from:m}, planOf(base))); h.sort((a, b) => a.from.localeCompare(b.from)); }
+  const i = h.findIndex(x => x.from === m), cur = h[i]; cur.budgets = cur.budgets || {}; cur.yearBudgets = cur.yearBudgets || {};
+  const before = planFlat(cur); fn(cur); const after = planFlat(cur), val = (o, f) => o[f] == null ? null : o[f];
+  for (const f of new Set(Object.keys(before).concat(Object.keys(after)))) {
+    if (val(before, f) === val(after, f)) continue;
+    for (let j = i + 1; j < h.length; j++) { if (val(planFlat(h[j]), f) !== val(before, f)) break; planSet(h[j], f, val(after, f)); }
+  }
+  const sig = x => { const o = planFlat(x); return Object.keys(o).sort().map(k => k + '=' + o[k]).join(); }, same = (a, b) => sig(a) === sig(b);
+  const out = h.filter((x, j) => j === 0 || !same(x, h[j - 1]));   // gleiche Folge-Fassungen zusammenlegen
+  Object.assign(p, planOf(out[out.length - 1]));
+  if (out.length > 1) p.planHist = out; else delete p.planHist;
+  return p;
+}
+/* Änderung für alle Zeiten (Kategorie gelöscht oder zusammengelegt, Beispieldaten) */
+function planAll(p, fn){ fn(p); for (const x of p.planHist || []) fn(x); return p; }
 function dailyBase(k){
-  const exp = cats().filter(c => c.kind === 'expense' && !c.saving && S.profile.budgets[c.id]);
-  if (!S.profile.totalBudget && exp.some(isFixedCat)) {
+  const P = pl(k), exp = cats().filter(c => c.kind === 'expense' && !c.saving && P.budgets[c.id]);
+  if (!P.totalBudget && exp.some(isFixedCat)) {
     const ids = new Set(exp.filter(c => !isFixedCat(c)).map(c => c.id));
-    return {budget:exp.filter(c => ids.has(c.id)).reduce((a, c) => a + S.profile.budgets[c.id], 0), due:0, hint:' · ohne Fixkosten',
+    return {budget:exp.filter(c => ids.has(c.id)).reduce((a, c) => a + P.budgets[c.id], 0), due:0, hint:' · ohne Fixkosten',
       spent:l => l.reduce((a, e) => a + (e.type === 'expense' ? catShares(e).reduce((x, [c, v]) => x + (ids.has(c) ? v : 0), 0) : isRefund(e) && ids.has(e.catId) ? -e.amount : 0), 0)};
   }
   const t = today(), end = k + '-' + String(dim(k)).padStart(2, '0'); let due = 0;
-  for (const r of S.profile.recurring) if (isActive(r) && r.type === 'expense' && !isSaving(r.catId) && (S.profile.totalBudget || S.profile.budgets[r.catId])) due += occurrences(r, addDays(t, 1), end).length * r.amount;
-  return {budget:totalBudget(), due, spent:budgetSpent, hint:due ? ' · ' + money0(due) + ' Fixkosten noch fällig' : ''};
+  for (const r of S.profile.recurring) if (isActive(r) && r.type === 'expense' && !isSaving(r.catId) && (P.totalBudget || P.budgets[r.catId])) due += occurrences(r, addDays(t, 1), end).length * r.amount;
+  return {budget:totalBudget(k), due, spent:l => budgetSpent(l, k), hint:due ? ' · ' + money0(due) + ' Fixkosten noch fällig' : ''};
 }
-function budgetSpent(list){ if (S.profile.totalBudget) return sums(list).exp; const sp = spentByCat(list); let t = 0; for (const c of cats()) if (c.kind === 'expense' && !c.saving && S.profile.budgets[c.id]) t += sp[c.id] || 0; return t; }
-function totalBudget(){ if (S.profile.totalBudget) return S.profile.totalBudget; let t = 0; for (const c of cats()) if (c.kind === 'expense' && !c.saving && S.profile.budgets[c.id]) t += S.profile.budgets[c.id]; return t || 0; }
+function budgetSpent(list, k){ const P = pl(k); if (P.totalBudget) return sums(list).exp; const sp = spentByCat(list); let t = 0; for (const c of cats()) if (c.kind === 'expense' && !c.saving && P.budgets[c.id]) t += sp[c.id] || 0; return t; }
+function totalBudget(k){ const P = pl(k); if (P.totalBudget) return P.totalBudget; let t = 0; for (const c of cats()) if (c.kind === 'expense' && !c.saving && P.budgets[c.id]) t += P.budgets[c.id]; return t || 0; }
 function billingPeriod(card, refISO){
   const d = parseISO(refISO || today()); const cd = card.closingDay;
   const clamp = (y, m) => Math.min(cd, new Date(y, m + 1, 0).getDate());
@@ -340,7 +373,7 @@ function loadExamplesInto(profile){
   const ex = makeExamples();
   const p = clean(profile);
   for (const c of ex.cards) if (!p.cards.some(x => x.id === c.id)) p.cards.push(c);
-  for (const [k, v] of Object.entries(ex.budgets)) if (!p.budgets[k]) { p.budgets[k] = v; if (!p.exampleBudgetKeys.includes(k)) p.exampleBudgetKeys.push(k); }
+  for (const [k, v] of Object.entries(ex.budgets)) if (!p.budgets[k]) { planAll(p, x => { if (!x.budgets[k]) x.budgets[k] = v; }); if (!p.exampleBudgetKeys.includes(k)) p.exampleBudgetKeys.push(k); }
   if (!Array.isArray(p.recurring)) p.recurring = [];
   for (const r of ex.recurring) if (!p.recurring.some(x => x.id === r.id)) p.recurring.push(r);
   return {p, entries:ex.entries};

@@ -734,6 +734,42 @@ async function addEntry({amount, merchant, cat, card}){
     ok(c.group === 'Lebenshaltung' && !c.saving, 'zurück: ' + JSON.stringify(c));
     ok(/LEBENSHALTUNG|Lebenshaltung/.test(await page.innerText('#sheetBody')), 'Gruppen-Überschriften fehlen');
   });
+  await test('Budget-Historie: Änderung gilt ab dem angezeigten Monat, frühere Monate, Bericht und Backup behalten das alte Budget', async () => {
+    await fresh();
+    await seed(`(p, es) => { p.budgets = {lebensmittel:20000}; p.yearBudgets = {}; p.totalBudget = null; p.plannedIncome = 300000; }`);
+    await go('budgets');
+    await page.click('#view [data-act="budget-edit"][data-cat="lebensmittel"]'); await page.waitForTimeout(300);
+    ok(/Gilt ab .+ Frühere Monate bleiben unverändert/.test(await page.innerText('#bForm')), 'Hinweis fehlt');
+    await page.fill('#b-amount', '300'); await page.click('#bForm button[type=submit]'); await page.waitForTimeout(400);
+    const st = () => page.evaluate(() => { const m = S.month.length ? S.month : '', c = mkey(today()), g = (k, f) => pl(k).budgets[f || 'lebensmittel'] || 0;
+      return {m, before:g(addMonths(c, -2)), prev:g(addMonths(c, -1)), cur:g(c), next:g(addMonths(c, 1)), mirror:S.profile.budgets.lebensmittel, n:(S.profile.planHist || []).length,
+        fzPrev:g(addMonths(c, -1), 'freizeit'), fzCur:g(c, 'freizeit'), tbPrev:totalBudget(addMonths(c, -1)), tbCur:totalBudget(c)}; });
+    let r = await st();
+    ok(r.prev === 20000 && r.cur === 30000 && r.next === 30000 && r.mirror === 30000 && r.n === 2 && r.tbPrev === 20000 && r.tbCur === 30000, 'Ab jetzt: ' + JSON.stringify(r));
+    await page.click('[data-act="month"][data-d="-1"]'); await page.waitForTimeout(300);
+    const row = (await page.innerText('#view [data-act="budget-edit"][data-cat="lebensmittel"]')).replace(/\s+/g, ' ');
+    ok(/von € ?200\b/.test(row), 'Vormonat zeigt altes Budget: ' + row);
+    /* im Vormonat ändern: gilt dort und davor nicht; der später eigens gesetzte Wert bleibt */
+    await page.click('#view [data-act="budget-edit"][data-cat="lebensmittel"]'); await page.waitForTimeout(300);
+    await page.fill('#b-amount', '250'); await page.click('#bForm button[type=submit]'); await page.waitForTimeout(400);
+    r = await st(); ok(r.before === 20000 && r.prev === 25000 && r.cur === 30000 && r.n === 3, 'Vormonat: ' + JSON.stringify(r));
+    /* neues Feld im Vormonat wird auch später übernommen, solange es dort nicht eigens gesetzt ist */
+    await page.evaluate(() => { const p = clean(S.profile); planEdit(p, addMonths(mkey(today()), -1), x => { x.budgets.freizeit = 8000; }); return saveProfile(p); });
+    r = await st(); ok(r.fzPrev === 8000 && r.fzCur === 8000 && r.before === 20000, 'Neues Feld: ' + JSON.stringify(r));
+    /* Bericht: Budget je Monat aus der damals gültigen Fassung */
+    const rep = await page.evaluate(() => { const c = mkey(today()), a = addMonths(c, -2), e = addMonths(c, -1);
+      return [Math.round(budgetOver(a + '-01', a + '-' + dim(a), false, 'lebensmittel')), Math.round(budgetOver(a + '-01', e + '-' + dim(e), false, 'lebensmittel'))]; });
+    ok(rep[0] === 20000 && rep[1] === 45000, 'Bericht: ' + rep.join());
+    /* Backup: Historie bleibt erhalten, kaputte Einträge fliegen raus */
+    const bk = await page.evaluate(() => { const p = clean(S.profile), q = cleanBackupProfile(clean(p)); const bad = clean(p); bad.planHist.push({from:'x', budgets:{a:1}}, {from:'2030-01', budgets:{a:'1', b:-5, c:500}});
+      const qb = cleanBackupProfile(bad); return {same:JSON.stringify(q.planHist) === JSON.stringify(p.planHist), n:qb.planHist.length, last:qb.planHist[qb.planHist.length - 1].budgets, mirror:qb.budgets}; });
+    ok(bk.same && bk.n === 4 && JSON.stringify(bk.last) === '{"c":500}' && JSON.stringify(bk.mirror) === '{"c":500}', 'Backup: ' + JSON.stringify(bk));
+    /* Plan-Import bei bestehenden Budgets: Gültig-ab wählbar, Monate davor bleiben */
+    await go('budgets'); await page.setInputFiles('#jsonInput', path.join(FIX, 'plan.json')); await page.waitForTimeout(300);
+    ok(await page.$('#pl-from'), 'Gilt-ab-Feld fehlt');
+    const nx = await page.evaluate(() => addMonths(mkey(today()), 1)); await page.fill('#pl-from', nx); await page.click('#pl-go'); await page.waitForTimeout(500);
+    r = await st(); ok(r.cur === 30000 && r.prev === 25000 && r.next === 50000 && r.mirror === 50000, 'Plan ab nächstem Monat: ' + JSON.stringify(r));
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);

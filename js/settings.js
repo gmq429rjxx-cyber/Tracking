@@ -63,7 +63,7 @@ function openSettings(){
       }));
       root.querySelectorAll('[data-catdel]').forEach(b => b.addEventListener('click', () => {
         const id = b.dataset.catdel; if (used[id]) return;
-        const p = clean(S.profile); p.categories = p.categories.filter(c => c.id !== id); delete p.budgets[id]; saveProfile(p); openSettings(); toast('Kategorie gelöscht');
+        const p = clean(S.profile); p.categories = p.categories.filter(c => c.id !== id); planAll(p, x => { delete x.budgets[id]; if (x.yearBudgets) delete x.yearBudgets[id]; }); saveProfile(p); openSettings(); toast('Kategorie gelöscht');
       }));
       $('#s-newcat', root).addEventListener('submit', ev => {
         ev.preventDefault(); const name = $('#s-newcat-name', root).value.trim(); if (!name) return;
@@ -159,6 +159,8 @@ async function exportData(kind, opt){
   const rows = [['ID','Datum','Typ','Betrag','Kategorie','Karte','Händler','Notiz','Personen','Aufteilung']].concat(list.map(e => [txId(e), e.date, isWithdrawal(e) ? 'Entnahme' : isRefund(e) ? 'Erstattung' : e.type === 'income' ? 'Einnahme' : e.type === 'transfer' ? 'Umbuchung' : 'Ausgabe', (e.amount / 100).toFixed(2).replace('.', ','), e.type === 'transfer' ? '' : catById(e.catId).name, ((cardById(e.cardId) || {}).name || '') + (e.type === 'transfer' ? ' → ' + ((cardById(e.toCardId) || {}).name || '') : ''), e.merchant || '', e.note || '', personNames(e).join(', '), isSplit(e) ? catShares(e).map(([c, v]) => catById(c).name + ' ' + (v / 100).toFixed(2).replace('.', ',')).join('; ') : '']));
   await deliverFile('kassabuch-' + stamp + '.csv', '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
 }
+/* gibt es schon Budgets? Dann gilt ein neuer Plan erst ab einem Monat */
+const hasPlan = () => { const p = S.profile; return !!(Object.keys(p.budgets || {}).length || Object.keys(p.yearBudgets || {}).length || p.totalBudget || p.plannedIncome || (p.planHist || []).length); };
 function openPlan(d, fname){
   const exp = d.categories.filter(c => c.kind === 'expense'), groups = d.groups || [...new Set(exp.map(c => c.group))];
   const remap = d.remap || {}, moved = allEntries().filter(e => entryCats(e).some(id => remap[id])).length;
@@ -167,20 +169,27 @@ function openPlan(d, fname){
     '<p class="note" style="margin:0">' + esc(d.title || fname) + '</p><div class="tablewrap"><table><tbody>' + rowsHTML + '</tbody></table></div>' +
     (d.plannedIncome ? '<p class="note" style="margin:0">Einnahmen geplant: ' + money0(Math.round(d.plannedIncome * 100)) + '. ' + esc(d.note || '') + '</p>' : '') +
     '<div class="panel"><h3>Was passiert</h3><ul class="checks"><li>Kategorien, Gruppen und Monatsbudgets werden wie oben gesetzt.</li><li>Investment und Rücklage zählen als gespart, nicht als Ausgabe.</li><li>' + (moved ? moved + ' bestehende Einträge werden in die neuen Kategorien verschoben.' : 'Bestehende Einträge bleiben unverändert.') + '</li><li>Benutzte eigene Kategorien bleiben erhalten.</li></ul></div>' +
+    (hasPlan() ? '<label class="field"><span>Gilt ab</span><input class="input" type="month" id="pl-from" value="' + esc(S.month) + '"></label><p class="note" style="margin:0">Monate davor behalten ihr bisheriges Budget.</p>' : '') +
     '<button class="btn primary" id="pl-go">Plan übernehmen</button>',
     root => { $('#pl-go', root).onclick = async () => {
       const p = clean(S.profile), used = new Set(allEntries().flatMap(entryCats)), planIds = new Set(d.categories.map(c => c.id));
       const keep = p.categories.filter(c => !planIds.has(c.id) && !remap[c.id] && used.has(c.id)).map(c => Object.assign(c, {group:c.group || 'Sonstige'}));
       p.categories = d.categories.map(c => ({id:String(c.id), name:String(c.name), kind:c.kind === 'income' ? 'income' : 'expense', color:c.id in PLAN_COLORS ? PLAN_COLORS[c.id] : /^lohn-/.test(c.id) ? 14 : Number(c.color) % 20 || 0, group:c.group || '', saving:!!c.saving})).concat(keep);
-      p.budgets = {}; p.yearBudgets = {}; for (const c of d.categories) { if (c.budget) p.budgets[c.id] = Math.round(c.budget * 100); else if (c.yearBudget) p.yearBudgets[c.id] = Math.round(c.yearBudget * 100); }
-      p.totalBudget = null; p.exampleBudgetKeys = []; p.groups = groups;
-      p.plannedIncome = d.plannedIncome ? Math.round(d.plannedIncome * 100) : null; p.planNote = d.note || '';
+      const nb = {}, ny = {}; for (const c of d.categories) { if (c.budget) nb[c.id] = Math.round(c.budget * 100); else if (c.yearBudget) ny[c.id] = Math.round(c.yearBudget * 100); }
+      const npi = d.plannedIncome ? Math.round(d.plannedIncome * 100) : null, fEl = $('#pl-from', root), from = fEl && /^\d{4}-\d{2}$/.test(fEl.value) ? fEl.value : null;
+      if (from) {
+        /* frühere Fassungen auf die neuen Kategorie-IDs umstellen, dann den neuen Plan ab „from“ setzen */
+        planAll(p, x => { for (const k of ['budgets', 'yearBudgets']) { x[k] = x[k] || {}; for (const [id, v] of Object.entries(x[k])) if (remap[id]) { x[k][remap[id]] = (x[k][remap[id]] || 0) + v; delete x[k][id]; } } });
+        if (p.planHist) p.planHist = p.planHist.filter(x => x.from <= from);   // ein neuer Plan ersetzt auch spätere Fassungen
+        planEdit(p, from, x => { x.budgets = Object.assign({}, nb); x.yearBudgets = Object.assign({}, ny); x.totalBudget = null; x.plannedIncome = npi; });
+      } else { p.budgets = nb; p.yearBudgets = ny; p.totalBudget = null; p.plannedIncome = npi; delete p.planHist; }
+      p.exampleBudgetKeys = []; p.groups = groups; p.planNote = d.note || '';
       for (const r of p.recurring) if (remap[r.catId]) r.catId = remap[r.catId];
       for (const k of Object.keys(p.merchantAlias)) if (remap[p.merchantAlias[k].catId]) p.merchantAlias[k].catId = remap[p.merchantAlias[k].catId];
       await saveProfile(p);
       const ch = allEntries().filter(e => entryCats(e).some(id => remap[id])).map(e => mapCats(clean(e), id => remap[id] || id));
       if (ch.length) await putEntries(ch);
-      closeSheet(); S.tab = 'budgets'; history.replaceState(null, '', '#budgets'); render(); toast('Budgetplan übernommen');
+      closeSheet(); S.tab = 'budgets'; history.replaceState(null, '', '#budgets'); render(); toast(from ? 'Budgetplan ab ' + monthLabel(from) + ' übernommen' : 'Budgetplan übernommen');
     }; });
 }
 /* ---------- Backup-Verschlüsselung: AES-256-GCM, Schlüssel per PBKDF2 aus dem Passwort. Das Passwort wird nie gespeichert. ---------- */
@@ -273,6 +282,13 @@ function cleanBackupProfile(raw){
   for (const k of ['groups', 'ignoredImports', 'exampleBudgetKeys']) if (p[k] != null) p[k] = strList(p[k]);
   for (const k of ['totalBudget', 'plannedIncome']) if (p[k] != null && !Number.isFinite(p[k])) p[k] = null;
   if (p.planNote != null && !isStr(p.planNote)) p.planNote = '';
+  if (p.planHist != null) {
+    const cents = v => Number.isFinite(v) && v > 0 ? Math.round(v) : null;
+    const h = (Array.isArray(p.planHist) ? p.planHist : []).filter(x => x && typeof x === 'object' && isStr(x.from) && /^(\d{4}-(0[1-9]|1[0-2])|0000-00)$/.test(x.from)).slice(0, 240)
+      .map(x => ({from:x.from, budgets:map(x.budgets, v => cents(v) != null), yearBudgets:map(x.yearBudgets, v => cents(v) != null), totalBudget:cents(x.totalBudget), plannedIncome:cents(x.plannedIncome)}))
+      .sort((a, b) => a.from.localeCompare(b.from)).filter((x, j, a) => j === 0 || x.from !== a[j - 1].from);
+    if (h.length > 1) { h[0].from = '0000-00'; p.planHist = h; Object.assign(p, planOf(h[h.length - 1])); } else delete p.planHist;
+  }
   return p;
 }
 async function onJsonFile(file){
@@ -300,6 +316,7 @@ function loadJson(d, fileName){
         for (const k of ['budgets', 'yearBudgets', 'bankMap', 'ibanMap', 'walletMap', 'merchantAlias', 'personAlias']) { p[k] = p[k] || {}; for (const [a, v] of Object.entries(q[k] || {})) if (p[k][a] == null) p[k][a] = v; }
         p.ignoredImports = [...new Set((p.ignoredImports || []).concat(q.ignoredImports || []))];
         for (const k of ['totalBudget', 'plannedIncome', 'planNote']) if (!p[k] && q[k]) p[k] = q[k];
+        if (!(p.planHist || []).length && (q.planHist || []).length) { p.planHist = q.planHist; p.planHist[p.planHist.length - 1] = Object.assign({from:p.planHist[p.planHist.length - 1].from}, planOf(p)); }
         if (!(p.groups || []).length && (q.groups || []).length) p.groups = q.groups;
       }
       await saveProfile(p);
@@ -408,7 +425,7 @@ function remapCats(p, from, to, list){
   for (const e of list) mapCats(e, id => id === from ? to : id);
   for (const r of p.recurring) if (r.catId === from) r.catId = to;
   for (const k of Object.keys(p.merchantAlias)) if (p.merchantAlias[k].catId === from) p.merchantAlias[k].catId = to;
-  p.categories = p.categories.filter(c => c.id !== from); delete p.budgets[from];
+  p.categories = p.categories.filter(c => c.id !== from); planAll(p, x => { delete x.budgets[from]; if (x.yearBudgets) delete x.yearBudgets[from]; });
 }
 function cleanupData(){
   const all = allEntries(), imp = all.filter(e => e.imported), own = all.filter(e => !e.imported && !e.example);
@@ -618,7 +635,7 @@ async function removeExamples(){
   const p = clean(S.profile);
   p.cards = p.cards.filter(c => !c.example);
   p.recurring = (p.recurring || []).filter(r => !r.example);
-  for (const k of p.exampleBudgetKeys) delete p.budgets[k];
+  for (const k of p.exampleBudgetKeys) planAll(p, x => { delete x.budgets[k]; });
   p.exampleBudgetKeys = [];
   await saveProfile(p);
   closeSheet();

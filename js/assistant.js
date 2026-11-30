@@ -38,7 +38,7 @@ const AI_RUN = {
     for (const e of l) if (e.type === 'expense' && e.merchant) { const k = e.merchant.trim(); mm[k] = mm[k] || {n:0, v:0}; mm[k].n++; mm[k].v += e.amount; }
     return {range:r, total:{income:eur(s.inc), expenses:eur(s.exp), saved:eur(s.sav), balance:eur(s.bal)},
       months:Object.keys(months).sort().map(k => { const x = sums(months[k]); return {month:k, income:eur(x.inc), expenses:eur(x.exp), saved:eur(x.sav), balance:eur(x.bal)}; }),
-      categories:Object.entries(sc).filter(p => p[1]).sort((x, y) => y[1] - x[1]).map(([id, v]) => { const c = catById(id); return {id, name:c.name, group:c.group || '', saving:!!c.saving, net:eur(v), monthly_budget:S.profile.budgets[id] ? eur(S.profile.budgets[id]) : null}; }),
+      categories:Object.entries(sc).filter(p => p[1]).sort((x, y) => y[1] - x[1]).map(([id, v]) => { const c = catById(id); return {id, name:c.name, group:c.group || '', saving:!!c.saving, net:eur(v), monthly_budget:pl(r.to).budgets[id] ? eur(pl(r.to).budgets[id]) : null}; }),
       top_merchants:Object.entries(mm).sort((x, y) => y[1].v - x[1].v).slice(0, 10).map(([m, o]) => ({merchant:m, bookings:o.n, sum:eur(o.v)}))};
   },
   bookings(a){

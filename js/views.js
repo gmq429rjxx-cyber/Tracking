@@ -66,7 +66,7 @@ function viewOverview(){
   if (tb) {
     /* Kurz: Ausgaben in Kategorien mit Monatsbudget gegen das Monatsbudget; was nicht mitzählt (Jahresbudget, ohne Budget), steht in Klammern */
     const left = tb - bsAll, out = [];
-    if (!S.profile.totalBudget) { const sp = spentByCat(list); for (const c of cats()) if (c.kind === 'expense' && !c.saving && !S.profile.budgets[c.id] && sp[c.id] > 0) out.push(c.name); }
+    if (!pl().totalBudget) { const sp = spentByCat(list); for (const c of cats()) if (c.kind === 'expense' && !c.saving && !pl().budgets[c.id] && sp[c.id] > 0) out.push(c.name); }
     const parts = [money0(bsAll) + ' von ' + money0(tb) + ' Budget' + (out.length ? ' (ohne ' + esc(out.length <= 2 ? out.join(', ') : out.length + ' Kategorien') + ')' : ''),
       left >= 0 ? 'noch ' + money0(left) : '<b class="badtxt">' + money0(-left) + ' drüber</b>'];
     if (isCur) parts.push((dim(k) - daysGone) + ' Tage übrig');
@@ -99,7 +99,7 @@ function viewOverview(){
   if ((S.profile.goals || []).length) h += '<section class="block"><div class="block-head"><h2>Sparziele</h2><button class="linkbtn" data-act="tab" data-tab="budgets">Alle</button></div><div class="list">' + S.profile.goals.slice(0, 2).map(goalRow).join('') + '</div></section>';
   // budgets needing attention
   const spent = spentByCat(list);
-  const rows = cats().filter(c => c.kind === 'expense' && !c.saving && S.profile.budgets[c.id]).map(c => ({c, spent:spent[c.id] || 0, budget:S.profile.budgets[c.id]})).map(r => Object.assign(r, {st:catState(r.c, r.spent, r.budget, pace), ratio:r.spent / r.budget})).sort((a, b) => b.ratio - a.ratio);
+  const rows = cats().filter(c => c.kind === 'expense' && !c.saving && pl().budgets[c.id]).map(c => ({c, spent:spent[c.id] || 0, budget:pl().budgets[c.id]})).map(r => Object.assign(r, {st:catState(r.c, r.spent, r.budget, pace), ratio:r.spent / r.budget})).sort((a, b) => b.ratio - a.ratio);
   h += '<section class="block"><div class="block-head"><h2>Budgets</h2><button class="linkbtn" data-act="tab" data-tab="budgets">Alle</button></div>';
   if (!rows.length) h += '<div class="list"><div class="empty"><strong>Noch keine Budgets</strong><span>Lege pro Kategorie ein Monatslimit fest. Dann siehst du hier, wo du drüber bist.</span><button class="btn small" data-act="tab" data-tab="budgets">Budgets festlegen</button></div></div>';
   else {
@@ -264,24 +264,24 @@ function groupedBudgets(list, spent, pace){
   let h = '', planSum = 0;
   for (const g of order) {
     const cs = exp.filter(c => (c.group || 'Sonstige') === g); if (!cs.length) continue;
-    const b = cs.reduce((a, c) => a + (S.profile.budgets[c.id] || 0), 0), sp = cs.reduce((a, c) => a + (spent[c.id] || 0), 0);
+    const b = cs.reduce((a, c) => a + (pl().budgets[c.id] || 0), 0), sp = cs.reduce((a, c) => a + (spent[c.id] || 0), 0);
     planSum += b;
     const sav = cs.every(c => c.saving), fix = cs.every(isFixedCat), st = b ? (sav ? (sp >= b ? 'ok' : 'info') : fix ? fixState(sp, b) : budgetState(sp, b, pace)) : null;
     h += '<section class="block"><div class="block-head"><h2>' + esc(g) + '</h2><span class="note num">' + money0(sp) + (b ? ' von ' + money0(b) : '') + '</span></div>';
     if (b) h += '<div class="bar ' + (sav ? 'sav' : st) + '" style="margin:-4px 0 2px"><i style="width:' + Math.min(100, sp / b * 100) + '%"></i></div>';
-    const zero = cs.filter(c => !S.profile.budgets[c.id] && !(S.profile.yearBudgets || {})[c.id] && !spent[c.id]), zk = 'z-' + g.replace(/,/g, ''), zOpen = collapsed(zk);
+    const zero = cs.filter(c => !pl().budgets[c.id] && !(pl().yearBudgets || {})[c.id] && !spent[c.id]), zk = 'z-' + g.replace(/,/g, ''), zOpen = collapsed(zk);
     const zRow = zero.length > 1 ? '<button class="row zrow" data-act="toggle-sec" data-sec="' + esc(zk) + '" aria-expanded="' + zOpen + '"><span class="row-main"><span class="row-sub">' + (zOpen ? 'Weniger anzeigen' : zero.length + ' Kategorien ohne Budget und ohne Ausgaben') + '</span></span>' + ICON.down + '</button>' : '';
     const shown = zRow && !zOpen ? cs.filter(c => !zero.includes(c)) : cs;
     h += '<div class="list">' + shown.map(c => {
-      const bud = S.profile.budgets[c.id], v = spent[c.id] || 0;
+      const bud = pl().budgets[c.id], v = spent[c.id] || 0;
       if (bud) return budgetRow({c, spent:v, budget:bud, st:catState(c, v, bud, pace), ratio:v / bud});
-      const yb = (S.profile.yearBudgets || {})[c.id];
+      const yb = (pl().yearBudgets || {})[c.id];
       if (yb) return yearRow(c, yb);
       return '<button class="row" data-act="budget-edit" data-cat="' + esc(c.id) + '">' + badge(c) + '<span class="row-main"><span class="row-title">' + esc(c.name) + '</span><span class="row-sub">ohne Monatsbudget</span></span><span class="row-amt">' + money(v) + '</span></button>';
     }).join('') + zRow + '</div></section>';
   }
   /* Plan gegen Ist: Einnahmen-Fortschritt und was nach allen Ausgaben tatsächlich übrig bleibt */
-  const pi = S.profile.plannedIncome;
+  const pi = pl().plannedIncome;
   if (pi) {
     const s = sums(list), out = s.exp + s.sav, left = s.inc - out, r = Math.min(100, s.inc / pi * 100);
     h += '<section class="panel flat"><button class="plan-head" data-act="plan-edit"><h3>Plan gegen Ist</h3><span class="plan-edit">Einkommen ändern</span></button>' +
@@ -300,7 +300,7 @@ function goalStatus(g){
   const cur = bal != null ? bal : (g.start || 0) + contrib.reduce((a, e) => a + (e.type === 'income' ? -e.amount : e.amount), 0);
   const curK = mkey(today()); let avg = 0;
   if (g.catId) { let t = 0; for (let i = 1; i <= 3; i++) { const k = addMonths(curK, -i); t += allEntries().filter(e => (e.type === 'expense' || isWithdrawal(e)) && e.catId === g.catId && e.date.startsWith(k)).reduce((a, e) => a + (e.type === 'income' ? -e.amount : e.amount), 0); } avg = Math.round(t / 3); }
-  const rate = (g.catId && S.profile.budgets[g.catId]) || avg, left = Math.max(0, g.target - cur);
+  const rate = (g.catId && pl(today()).budgets[g.catId]) || avg, left = Math.max(0, g.target - cur);
   const months = left === 0 ? 0 : rate > 0 ? Math.ceil(left / rate) : null;
   const eta = months == null ? null : addMonths(curK, months);
   let need = null; if (g.due && left > 0) { const [y, m] = g.due.split('-').map(Number), [cy, cm] = curK.split('-').map(Number); const n = (y - cy) * 12 + (m - cm); need = n > 0 ? Math.ceil(left / n) : left; }
@@ -349,13 +349,13 @@ function viewBudgets(){
   let h = monthBar(monthLabel(k), 'month') + '<div style="display:flex;flex-direction:column;gap:18px">';
   const bs = budgetSpent(list), st = tb ? budgetState(bs, tb, pace) : null, left = tb - bs, hasSav = cats().some(c => c.saving);
   h += '<section class="hero flat"><div class="hero-top"><div><div class="eyebrow">' + (!tb ? 'Ausgaben' : left >= 0 ? 'Noch verfügbar' : 'Über dem Budget') + '</div><div class="big' + (tb && left < 0 ? ' badtxt' : '') + '">' + (tb ? money0(Math.abs(left)) : money0(bs)) + '</div><div class="note">' + (tb ? money(bs) + ' von ' + money0(tb) + ' ausgegeben' + (hasSav ? ', ohne Sparen' : '') : 'Noch kein Gesamtbudget') + '</div></div>' + (tb ? budgetRing(bs, tb, k === mkey(today()) ? pace : null, st) : '') + '</div>';
-  h += '<div><button class="linkbtn" data-act="budget-edit" data-cat="__total">' + (S.profile.totalBudget ? 'Gesamtbudget ändern' : 'Eigenes Gesamtbudget festlegen') + '</button></div>';
+  h += '<div><button class="linkbtn" data-act="budget-edit" data-cat="__total">' + (pl().totalBudget ? 'Gesamtbudget ändern' : 'Eigenes Gesamtbudget festlegen') + '</button></div>';
   h += '</section>';
   if (cats().some(c => c.kind === 'expense' && c.group)) return h + goalsSection() + groupedBudgets(list, spent, pace) + '</div>';
   h += goalsSection();
   const withB = [], without = [];
   for (const c of cats().filter(c => c.kind === 'expense')) {
-    const b = S.profile.budgets[c.id];
+    const b = pl().budgets[c.id];
     if (b) withB.push({c, spent:spent[c.id] || 0, budget:b, st:catState(c, spent[c.id] || 0, b, pace), ratio:(spent[c.id] || 0) / b});
     else without.push({c, spent:spent[c.id] || 0});
   }

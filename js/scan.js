@@ -221,7 +221,7 @@ function runChecks(r, d, cardMatch, mergeTarget){
     const sh = catShares(d), sp = spentByCat(entriesIn(mkey(d.date)).filter(e => e.id !== d.id));
     if (sh.length > 1) out.push(['info', 'Aufgeteilt nach Artikeln: ' + sh.map(([c, v]) => catById(c).name + ' ' + money(v)).join(', ') + '. Unten änderbar.']);
     for (const [c, v] of sh) {
-      const b = S.profile.budgets[c]; if (!b) continue;
+      const b = pl(d.date).budgets[c]; if (!b) continue;
       const after = (sp[c] || 0) + v;
       if (after > b) out.push(['info', 'Budget ' + catById(c).name + ' wird damit um ' + money(after - b) + ' überschritten.']);
       else if (after / b >= 0.8) out.push(['info', 'Budget ' + catById(c).name + ' danach zu ' + Math.round(after / b * 100) + ' % verbraucht.']);

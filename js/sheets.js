@@ -127,7 +127,7 @@ function mountEntryForm(root, draft, opts){
   }
   function renderImpact(){
     const box = $('#f-impact', root); if (!box) return;
-    const cid = catEl.value, c = catById(cid), b = S.profile.budgets[cid];
+    const cid = catEl.value, c = catById(cid), b = pl($('#f-date', root).value || today()).budgets[cid];
     const back = typeVal() === 'income' && c && c.kind === 'expense' && !c.saving;   // Erstattung senkt das Budget
     if ((typeVal() !== 'expense' && !back) || !b || !c || c.saving) { box.hidden = true; return; }
     const k = mkey($('#f-date', root).value || today()), amt = Math.max(0, Math.abs(toCents(amountEl.value) || 0) - partSum());
@@ -389,8 +389,8 @@ function openReconcile(id){
 function openReview(k){
   const list = entriesIn(k), s = sums(list), sp = spentByCat(list), prev = sums(entriesIn(addMonths(k, -1)));
   const exp = cats().filter(c => c.kind === 'expense'), groups = (S.profile.groups || []).concat([...new Set(exp.map(c => c.group || ''))]).filter((g, i, a) => a.indexOf(g) === i);
-  const rows = groups.map(g => { const cs = exp.filter(c => (c.group || '') === g); const plan = cs.reduce((a, c) => a + (S.profile.budgets[c.id] || 0), 0), ist = cs.reduce((a, c) => a + (sp[c.id] || 0), 0); return {g:g || 'Ohne Gruppe', plan, ist, sav:cs.length && cs.every(c => c.saving)}; }).filter(r => r.plan || r.ist);
-  const over = exp.filter(c => S.profile.budgets[c.id] && !c.saving && (sp[c.id] || 0) > S.profile.budgets[c.id]).map(c => ({c, d:(sp[c.id] || 0) - S.profile.budgets[c.id]})).sort((a, b) => b.d - a.d);
+  const rows = groups.map(g => { const cs = exp.filter(c => (c.group || '') === g); const plan = cs.reduce((a, c) => a + (pl(k).budgets[c.id] || 0), 0), ist = cs.reduce((a, c) => a + (sp[c.id] || 0), 0); return {g:g || 'Ohne Gruppe', plan, ist, sav:cs.length && cs.every(c => c.saving)}; }).filter(r => r.plan || r.ist);
+  const over = exp.filter(c => pl(k).budgets[c.id] && !c.saving && (sp[c.id] || 0) > pl(k).budgets[c.id]).map(c => ({c, d:(sp[c.id] || 0) - pl(k).budgets[c.id]})).sort((a, b) => b.d - a.d);
   const mer = {}; for (const e of list) if (e.type === 'expense' && !isSaving(e.catId) && e.merchant) mer[e.merchant] = (mer[e.merchant] || 0) + e.amount;
   const topM = Object.entries(mer).sort((a, b) => b[1] - a[1]).slice(0, 5);
   const quote = s.inc ? Math.round((s.inc - s.exp) / s.inc * 100) : null;
@@ -398,14 +398,14 @@ function openReview(k){
     '<div class="facts"><div><span>Einnahmen</span><strong class="pos">' + money0(s.inc) + '</strong></div><div><span>Ausgaben</span><strong>' + money0(s.exp) + '</strong></div><div><span>Gespart</span><strong>' + money0(s.sav) + '</strong></div><div><span>Übrig</span><strong class="' + (s.bal < 0 ? 'badtxt' : '') + '">' + money0(s.bal) + '</strong></div></div>' +
     '<p class="note" style="margin:0">' + (quote != null ? 'Sparquote ' + quote + ' %. ' : '') + (prev.exp ? (Math.abs(s.exp - prev.exp) < 100 ? 'Ausgaben wie im Vormonat.' : 'Ausgaben ' + money0(Math.abs(s.exp - prev.exp)) + (s.exp > prev.exp ? ' mehr' : ' weniger') + ' als im Vormonat.') : '') + '</p>' +
     (rows.length ? '<section class="panel"><h3>Plan und Ist</h3><div class="tablewrap"><table><thead><tr><th>Gruppe</th><th class="r">Ist von Plan</th></tr></thead><tbody>' + rows.map(r => { const d = r.plan - r.ist, good = r.sav ? d <= 0 : d >= 0; return '<tr><td>' + esc(r.g) + '</td><td class="r"><b class="' + (r.plan ? (good ? 'pos' : 'badtxt') : '') + '">' + money0(r.ist) + '</b>' + (r.plan ? ' <span class="muted">/ ' + money0(r.plan) + '</span>' : '') + '</td></tr>'; }).join('') + '</tbody></table></div></section>' : '') +
-    (over.length ? '<section class="panel"><h3>Über Budget</h3><div class="list">' + over.slice(0, 5).map(o => '<div class="row">' + badge(o.c) + '<span class="row-main"><span class="row-title">' + esc(o.c.name) + '</span><span class="row-sub">' + money0(sp[o.c.id]) + ' von ' + money0(S.profile.budgets[o.c.id]) + '</span></span><span class="row-amt badtxt">+ ' + money0(o.d) + '</span></div>').join('') + '</div></section>' : '<p class="note" style="margin:0">Keine Kategorie über Budget.</p>') +
+    (over.length ? '<section class="panel"><h3>Über Budget</h3><div class="list">' + over.slice(0, 5).map(o => '<div class="row">' + badge(o.c) + '<span class="row-main"><span class="row-title">' + esc(o.c.name) + '</span><span class="row-sub">' + money0(sp[o.c.id]) + ' von ' + money0(pl(k).budgets[o.c.id]) + '</span></span><span class="row-amt badtxt">+ ' + money0(o.d) + '</span></div>').join('') + '</div></section>' : '<p class="note" style="margin:0">Keine Kategorie über Budget.</p>') +
     (topM.length ? '<section class="panel"><h3>Wo das Geld hinging</h3><div class="list">' + topM.map(([m, v]) => '<div class="row"><span class="row-main"><span class="row-title">' + esc(m) + '</span></span><span class="row-amt">' + money(v) + '</span></div>').join('') + '</div></section>' : ''));
 }
 function openBudget(catId){
   const total = catId === '__total';
   const c = total ? null : catById(catId);
-  const yb = (S.profile.yearBudgets || {})[catId], perYear = !total && !S.profile.budgets[catId] && !!yb;
-  const cur = total ? S.profile.totalBudget : (perYear ? yb : S.profile.budgets[catId]);
+  const P = pl(S.month), yb = (P.yearBudgets || {})[catId], perYear = !total && !P.budgets[catId] && !!yb;
+  const cur = total ? P.totalBudget : (perYear ? yb : P.budgets[catId]);
   const spent = total ? sums(entriesIn(S.month)).exp : (spentByCat(entriesIn(S.month))[catId] || 0);
   const prev3 = [1, 2, 3].map(i => { const l = entriesIn(addMonths(S.month, -i)); return total ? sums(l).exp : (spentByCat(l)[catId] || 0); });
   const avg = Math.round(prev3.reduce((a, b) => a + b, 0) / 3);
@@ -413,40 +413,42 @@ function openBudget(catId){
     '<form id="bForm" style="display:flex;flex-direction:column;gap:14px" novalidate>' + (total ? '' : '<div class="seg" role="radiogroup"><input type="radio" name="bper" id="bp-m" value="m"' + (perYear ? '' : ' checked') + '><label for="bp-m">Pro Monat</label><input type="radio" name="bper" id="bp-y" value="y"' + (perYear ? ' checked' : '') + '><label for="bp-y">Pro Jahr</label></div>') + '<label class="field"><span id="b-lbl">' + (perYear ? 'Jahreslimit' : 'Monatslimit') + '</span><span class="amount-wrap"><b>€</b><input class="input amount" id="b-amount" inputmode="decimal" placeholder="600" value="' + (cur ? esc((cur / 100).toFixed(2).replace('.', ',')) : '') + '"></span></label>' +
     '<div class="facts"><div><span>' + esc(monthLabel(S.month)) + '</span><strong>' + money(spent) + '</strong></div><div><span>Ø letzte 3 Monate</span><strong>' + money(avg) + '</strong></div></div>' +
     (total ? '<p class="note" style="margin:0">Ohne eigenes Gesamtbudget wird die Summe der Kategorie-Budgets verwendet.</p>' : '') +
+    '<p class="note" style="margin:0">Gilt ab ' + esc(monthLabel(S.month)) + '. Frühere Monate bleiben unverändert.</p>' +
     '<p class="note" id="b-err" role="alert" hidden></p><div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>' + (cur ? '<button class="btn" type="button" id="b-clear">Budget entfernen</button>' : '') + '</div></form>',
     root => {
       $('#bForm', root).addEventListener('submit', ev => {
         ev.preventDefault();
         const v = toCents($('#b-amount', root).value);
         if (v == null || v <= 0) { const e = $('#b-err', root); e.hidden = false; e.textContent = 'Bitte einen Betrag größer 0 eingeben.'; return; }
-        const p = clean(S.profile); p.yearBudgets = p.yearBudgets || {};
+        const p = clean(S.profile);
         const y = !total && $('#bp-y', root) && $('#bp-y', root).checked;
-        if (total) p.totalBudget = v; else if (y) { p.yearBudgets[catId] = v; delete p.budgets[catId]; } else { p.budgets[catId] = v; delete p.yearBudgets[catId]; p.exampleBudgetKeys = p.exampleBudgetKeys.filter(k => k !== catId); }
-        saveProfile(p); closeSheet(); toast('Budget gespeichert');
+        planEdit(p, S.month, x => { if (total) x.totalBudget = v; else if (y) { x.yearBudgets[catId] = v; delete x.budgets[catId]; } else { x.budgets[catId] = v; delete x.yearBudgets[catId]; } });
+        if (!total && !y) p.exampleBudgetKeys = (p.exampleBudgetKeys || []).filter(k => k !== catId);
+        saveProfile(p); closeSheet(); toast('Budget ab ' + monthLabel(S.month) + ' gespeichert');
       });
       const cl = $('#b-clear', root);
-      if (cl) cl.onclick = () => { const p = clean(S.profile); if (total) p.totalBudget = null; else { delete p.budgets[catId]; if (p.yearBudgets) delete p.yearBudgets[catId]; } saveProfile(p); closeSheet(); toast('Budget entfernt'); };
+      if (cl) cl.onclick = () => { const p = clean(S.profile); planEdit(p, S.month, x => { if (total) x.totalBudget = null; else { delete x.budgets[catId]; delete x.yearBudgets[catId]; } }); saveProfile(p); closeSheet(); toast('Budget ab ' + monthLabel(S.month) + ' entfernt'); };
       root.querySelectorAll('input[name="bper"]').forEach(r => r.addEventListener('change', () => { $('#b-lbl', root).textContent = $('#bp-y', root).checked ? 'Jahreslimit' : 'Monatslimit'; }));
     });
 }
 
 function openPlanIncome(){
-  const cur = S.profile.plannedIncome;
+  const cur = pl(S.month).plannedIncome;
   const avg = Math.round([1, 2, 3].reduce((a, i) => a + sums(entriesIn(addMonths(S.month, -i))).inc, 0) / 3);
   openSheet('Geplantes Einkommen',
     '<form id="piForm" style="display:flex;flex-direction:column;gap:14px" novalidate><label class="field"><span>Einnahmen pro Monat</span><span class="amount-wrap"><b>€</b><input class="input amount" id="pi-amount" inputmode="decimal" placeholder="3000" value="' + (cur ? esc((cur / 100).toFixed(2).replace('.', ',')) : '') + '"></span></label>' +
     '<div class="facts"><div><span>Ø Einnahmen letzte 3 Monate</span><strong>' + money(avg) + '</strong></div></div>' +
-    '<p class="note" style="margin:0">Vergleicht in den Budgets deine echten Einnahmen und Ausgaben mit diesem Wert.</p>' +
+    '<p class="note" style="margin:0">Vergleicht in den Budgets deine echten Einnahmen und Ausgaben mit diesem Wert. Gilt ab ' + esc(monthLabel(S.month)) + '.</p>' +
     '<p class="note" id="pi-err" role="alert" hidden></p><div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>' + (cur ? '<button class="btn" type="button" id="pi-clear">Entfernen</button>' : '') + '</div></form>',
     root => {
       $('#piForm', root).addEventListener('submit', ev => {
         ev.preventDefault();
         const v = toCents($('#pi-amount', root).value);
         if (v == null || v <= 0) { const e = $('#pi-err', root); e.hidden = false; e.textContent = 'Bitte einen Betrag größer 0 eingeben.'; return; }
-        const p = clean(S.profile); p.plannedIncome = v; saveProfile(p); closeSheet(); toast('Einkommen gespeichert');
+        const p = clean(S.profile); planEdit(p, S.month, x => { x.plannedIncome = v; }); saveProfile(p); closeSheet(); toast('Einkommen ab ' + monthLabel(S.month) + ' gespeichert');
       });
       const cl = $('#pi-clear', root);
-      if (cl) cl.onclick = () => { const p = clean(S.profile); p.plannedIncome = null; saveProfile(p); closeSheet(); toast('Plan-Vergleich entfernt'); };
+      if (cl) cl.onclick = () => { const p = clean(S.profile); planEdit(p, S.month, x => { x.plannedIncome = null; }); saveProfile(p); closeSheet(); toast('Plan-Vergleich ab ' + monthLabel(S.month) + ' entfernt'); };
     });
 }
 
