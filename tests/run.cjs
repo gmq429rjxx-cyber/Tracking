@@ -719,6 +719,21 @@ async function addEntry({amount, merchant, cat, card}){
     await go('budgets'); const t = (await page.innerText('#view')).replace(/\s+/g, ' ');
     ok(t.indexOf('B-Gruppe') < t.indexOf('A-Gruppe') && t.indexOf('Äpfel') < t.indexOf('Zahnarzt') && t.indexOf('Bücher') < t.indexOf('mode'), 'Budgets: ' + t.slice(0, 300));
   });
+  await test('Kategorien: Gruppe beim Anlegen wählen und später ändern, Spar-Gruppe macht Spar-Kategorie', async () => {
+    await fresh(); await loadPlan(); await page.click('[data-act="settings"]'); await page.waitForTimeout(400);
+    const groups = await page.$$eval('#s-newcat-grp option', o => o.map(x => x.textContent));
+    ok(groups.includes('Fixe Kosten') && groups.includes('Sparen & Investieren'), 'Gruppen: ' + groups);
+    await page.fill('#s-newcat-name', 'Garten'); await page.selectOption('#s-newcat-grp', 'Fixe Kosten'); await page.click('#s-newcat button[type=submit]'); await page.waitForTimeout(400);
+    let c = await page.evaluate(() => S.profile.categories.find(x => x.name === 'Garten'));
+    ok(c && c.group === 'Fixe Kosten' && !c.saving && c.kind === 'expense', 'angelegt: ' + JSON.stringify(c));
+    await page.selectOption('[data-catgrp="' + c.id + '"]', 'Sparen & Investieren'); await page.waitForTimeout(400);
+    c = await page.evaluate(id => S.profile.categories.find(x => x.id === id), c.id);
+    ok(c.group === 'Sparen & Investieren' && c.saving === true, 'in Spar-Gruppe: ' + JSON.stringify(c));
+    await page.selectOption('[data-catgrp="' + c.id + '"]', 'Lebenshaltung'); await page.waitForTimeout(400);
+    c = await page.evaluate(id => S.profile.categories.find(x => x.id === id), c.id);
+    ok(c.group === 'Lebenshaltung' && !c.saving, 'zurück: ' + JSON.stringify(c));
+    ok(/LEBENSHALTUNG|Lebenshaltung/.test(await page.innerText('#sheetBody')), 'Gruppen-Überschriften fehlen');
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);

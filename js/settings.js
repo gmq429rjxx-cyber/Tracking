@@ -27,7 +27,13 @@ document.addEventListener('click', ev => {
 function openSettings(){
   const used = {}; for (const e of allEntries()) for (const id of new Set(entryCats(e))) used[id] = (used[id] || 0) + 1;
   const hasEx = allEntries().some(e => e.example) || S.profile.cards.some(c => c.example) || S.profile.exampleBudgetKeys.length;
-  const catRows = type => cats().filter(c => c.kind === type).map(c => '<div class="catedit"><span class="dot" style="--c:var(--c' + (c.color % 20) + ')"></span><label class="visually-hidden" for="cn-' + esc(c.id) + '">Name</label><input class="input" id="cn-' + esc(c.id) + '" data-cat="' + esc(c.id) + '" value="' + esc(c.name) + '"><button class="iconbtn" type="button" data-catdel="' + esc(c.id) + '" aria-label="' + esc(c.name) + ' löschen"' + (used[c.id] ? ' disabled title="Wird in ' + used[c.id] + ' Einträgen verwendet"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>').join('');
+  /* Gruppen der Ausgaben (Fixe Kosten, Lebenshaltung …): Reihenfolge aus dem Plan, dazu alle, die Kategorien schon haben */
+  const groupList = (S.profile.groups || []).concat(cats().filter(c => c.kind === 'expense').map(c => c.group || '')).filter((g, i, a) => g && a.indexOf(g) === i);
+  const groupSel = (id, cur, label) => '<select class="input catgrp" ' + id + ' aria-label="' + esc(label) + '"><option value="">Ohne Gruppe</option>' + groupList.map(g => '<option' + (g === cur ? ' selected' : '') + '>' + esc(g) + '</option>').join('') + '</select>';
+  const catRow = (type, c) => [c].map(c => '<div class="catedit"><span class="dot" style="--c:var(--c' + (c.color % 20) + ')"></span><label class="visually-hidden" for="cn-' + esc(c.id) + '">Name</label><input class="input" id="cn-' + esc(c.id) + '" data-cat="' + esc(c.id) + '" value="' + esc(c.name) + '">' + (type === 'expense' && groupList.length ? '<span class="grppick" title="Gruppe ändern"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 11v5M9.5 13.5h5"/></svg>' + groupSel('data-catgrp="' + esc(c.id) + '"', c.group || '', 'Gruppe von ' + c.name) + '</span>' : '') + '<button class="iconbtn" type="button" data-catdel="' + esc(c.id) + '" aria-label="' + esc(c.name) + ' löschen"' + (used[c.id] ? ' disabled title="Wird in ' + used[c.id] + ' Einträgen verwendet"' : '') + '><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></div>').join('');
+  /* Ausgaben nach Gruppen gegliedert (Reihenfolge des Plans), Einnahmen als einfache Liste */
+  const catRows = type => type !== 'expense' || !groupList.length ? cats().filter(c => c.kind === type).map(c => catRow(type, c)).join('') :
+    groupList.concat(['']).map(g => { const l = cats().filter(c => c.kind === 'expense' && (c.group || '') === g); return l.length ? '<h4 class="grphead">' + esc(g || 'Ohne Gruppe') + '</h4>' + l.map(c => catRow(type, c)).join('') : ''; }).join('');
   const keyMasked = SET.apiKey ? SET.apiKey.slice(0, 10) + '…' + SET.apiKey.slice(-4) : '';
   openSheet('Einstellungen',
     '<section class="panel"><h3>KI-Belegscan</h3>' +
@@ -45,7 +51,7 @@ function openSettings(){
     '<p class="note" style="margin:0">Das Backup sichert deine Daten klein und schnell. Belegfotos sicherst du getrennt im Belegarchiv, einmal im Quartal.</p>' +
     '<div class="btnrow"><button class="btn small" id="s-import">CSV importieren</button><button class="btn small" id="s-csv">Export CSV</button><button class="btn small" data-act="report">Bericht PDF</button><button class="btn small" id="s-clean">Aufräumen</button></div><div id="s-snap"></div></section>' +
     '<section class="panel"><h3>Ausgaben-Kategorien</h3>' + catRows('expense') + '<h3 style="margin-top:6px">Einnahmen-Kategorien</h3>' + catRows('income') +
-    '<form id="s-newcat" class="catedit" novalidate><label class="visually-hidden" for="s-newcat-name">Neue Kategorie</label><input class="input" id="s-newcat-name" placeholder="Neue Kategorie"><select class="input" id="s-newcat-kind" style="width:auto" aria-label="Art"><option value="expense">Ausgabe</option><option value="income">Einnahme</option></select><button class="btn small" type="submit">Hinzufügen</button></form>' +
+    '<form id="s-newcat" class="catedit" novalidate><label class="visually-hidden" for="s-newcat-name">Neue Kategorie</label><input class="input" id="s-newcat-name" placeholder="Neue Kategorie"><select class="input" id="s-newcat-kind" style="width:auto" aria-label="Art"><option value="expense">Ausgabe</option><option value="income">Einnahme</option></select>' + (groupList.length ? groupSel('id="s-newcat-grp"', groupList[0], 'Gruppe') : '') + '<button class="btn small" type="submit">Hinzufügen</button></form>' +
     '<p class="note" style="margin:0">Kategorien mit Einträgen lassen sich umbenennen, aber nicht löschen.</p></section>' +
     '<section class="panel"><h3>Beispieldaten</h3><p class="note" style="margin:0">Drei Monate Beispiel-Buchungen, drei Karten und sechs Budgets. Alles ist als Beispiel markiert.</p><div class="btnrow">' + (hasEx ? '<button class="btn small danger" data-act="examples-remove">Beispieldaten entfernen</button>' : '<button class="btn small" data-act="examples-load">Beispieldaten laden</button>') + '</div></section>' +
     '<p class="note" style="text-align:center;margin:0">Kassabuch Version ' + APP_VERSION + '</p><div class="btnrow" style="justify-content:center"><button class="btn small" id="s-upd">Nach Update suchen</button></div>' +
@@ -61,8 +67,21 @@ function openSettings(){
       }));
       $('#s-newcat', root).addEventListener('submit', ev => {
         ev.preventDefault(); const name = $('#s-newcat-name', root).value.trim(); if (!name) return;
-        const p = clean(S.profile); p.categories.push({id:'k-' + newId(), name, color:p.categories.length % 20, kind:$('#s-newcat-kind', root).value}); saveProfile(p); openSettings(); toast('Kategorie angelegt');
+        const kind = $('#s-newcat-kind', root).value, gs = $('#s-newcat-grp', root), group = kind === 'expense' && gs ? gs.value : '';
+        const p = clean(S.profile), c = {id:'k-' + newId(), name, color:p.categories.length % 20, kind};
+        if (group) { c.group = group; if (groupSaving(p, group, c.id)) c.saving = true; }
+        p.categories.push(c); saveProfile(p); openSettings(); toast('Kategorie angelegt' + (group ? ' in ' + group : ''));
       });
+      /* Gruppe ändern: in „Sparen & Investieren“ (nur Spar-Kategorien) wird sie zur Spar-Kategorie, beim Verlassen wieder normale Ausgabe */
+      root.querySelectorAll('[data-catgrp]').forEach(sel => sel.addEventListener('change', () => {
+        const p = clean(S.profile), c = p.categories.find(x => x.id === sel.dataset.catgrp); if (!c) return;
+        const wasSav = groupSaving(p, c.group || '', c.id);
+        if (sel.value) c.group = sel.value; else delete c.group;
+        if (groupSaving(p, c.group || '', c.id)) c.saving = true; else if (wasSav) delete c.saving;
+        saveProfile(p); toast(c.name + ' → ' + (sel.value || 'ohne Gruppe') + (c.saving ? ' (zählt als Sparen)' : '')); const sb = $('#sheetBody'), top = sb ? sb.scrollTop : 0; openSettings(); requestAnimationFrame(() => { const nb = $('#sheetBody'); if (nb) nb.scrollTop = top; });
+      }));
+      const kindSel = $('#s-newcat-kind', root), grpSel = $('#s-newcat-grp', root);
+      if (grpSel) kindSel.addEventListener('change', () => { grpSel.hidden = kindSel.value !== 'expense'; });
       $('#s-key', root).addEventListener('submit', async ev => {
         ev.preventDefault();
         const k = $('#s-key-in', root).value.trim(), err = $('#s-key-err', root);
@@ -289,6 +308,12 @@ function loadJson(d, fileName){
       closeSheet(); toast(fresh.length + ' Einträge' + (blobs ? ' und Belegfotos' : '') + ' übernommen');
     };
   });
+}
+/* Eine Gruppe gilt als Spar-Gruppe, wenn alle anderen Kategorien darin Spar-Kategorien sind */
+function groupSaving(p, group, exceptId){
+  if (!group) return false;
+  const others = p.categories.filter(c => c.kind === 'expense' && (c.group || '') === group && c.id !== exceptId);
+  return others.length > 0 && others.every(c => c.saving);
 }
 /* ---------- Belegarchiv: Belegfotos getrennt vom Backup sichern, je Quartal eine Datei ---------- */
 const quarterOf = iso => iso.slice(0, 4) + '-Q' + (Math.floor((Number(iso.slice(5, 7)) - 1) / 3) + 1);
