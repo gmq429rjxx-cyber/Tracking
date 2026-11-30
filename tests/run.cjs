@@ -28,7 +28,7 @@ const SWIPE = ([sel, dx, hold]) => new Promise(res => { const el = document.quer
 const results = []; let page, ctx, browser, base, pageErrors = [], scanReply = null, lastAsk = null, chatReplies = [], askLog = [];   // chatReplies: vorgegebene Antworten für den Assistenten   // lastAsk: zuletzt an die KI geschickte Anfrage   // scanReply: abweichende KI-Antwort für einen Test
 const ok = (c, m) => { if (!c) throw new Error(m); };
 async function test(name, fn){ if (process.env.ONLY && !name.includes(process.env.ONLY)) return;   // ONLY=Teil des Namens: nur diese Tests
-  const t0 = Date.now(); try { await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung nach 90 s')), 90000))]); results.push([true, name, Date.now() - t0]); console.log('  ✓ ' + name); } catch (e) { results.push([false, name, e.message]); console.log('  ✗ ' + name + '\n      ' + e.message.split('\n').filter((l, i) => i === 0 || /waiting for|locator|intercept|visible|stable|enabled|retrying/.test(l)).slice(0, 6).join('\n      ')); } }
+  const t0 = Date.now(); try { await Promise.race([fn(), new Promise((_, rej) => setTimeout(() => rej(new Error('Zeitüberschreitung nach 90 s')), 90000))]); results.push([true, name, Date.now() - t0]); console.log('  ✓ ' + name); } catch (e) { results.push([false, name, e.message]); console.log('  ✗ ' + name + '\n      ' + e.message.split('\n').filter((l, i) => i === 0 || /waiting for|locator|intercept|visible|stable|enabled|retrying/.test(l)).slice(0, 14).join('\n      ')); } }
 async function fresh(opts = {}){
   const copt = {viewport:{width:390, height:844}, isMobile:true, hasTouch:true, acceptDownloads:true, colorScheme:opts.dark ? 'dark' : 'light'};
   const wk = ENGINE === 'webkit';

@@ -280,6 +280,7 @@ function groupedBudgets(list, spent, pace){
       return '<button class="row" data-act="budget-edit" data-cat="' + esc(c.id) + '">' + badge(c) + '<span class="row-main"><span class="row-title">' + esc(c.name) + '</span><span class="row-sub">ohne Monatsbudget</span></span><span class="row-amt">' + money(v) + '</span></button>';
     }).join('') + zRow + '</div></section>';
   }
+  h += tripsSection();
   /* Plan gegen Ist: Einnahmen-Fortschritt und was nach allen Ausgaben tatsächlich übrig bleibt */
   const pi = pl().plannedIncome;
   if (pi) {
@@ -351,7 +352,7 @@ function viewBudgets(){
   h += '<section class="hero flat"><div class="hero-top"><div><div class="eyebrow">' + (!tb ? 'Ausgaben' : left >= 0 ? 'Noch verfügbar' : 'Über dem Budget') + '</div><div class="big' + (tb && left < 0 ? ' badtxt' : '') + '">' + (tb ? money0(Math.abs(left)) : money0(bs)) + '</div><div class="note">' + (tb ? money(bs) + ' von ' + money0(tb) + ' ausgegeben' + (hasSav ? ', ohne Sparen' : '') : 'Noch kein Gesamtbudget') + '</div></div>' + (tb ? budgetRing(bs, tb, k === mkey(today()) ? pace : null, st) : '') + '</div>';
   h += '<div><button class="linkbtn" data-act="budget-edit" data-cat="__total">' + (pl().totalBudget ? 'Gesamtbudget ändern' : 'Eigenes Gesamtbudget festlegen') + '</button></div>';
   h += '</section>';
-  if (cats().some(c => c.kind === 'expense' && c.group)) return h + goalsSection() + groupedBudgets(list, spent, pace) + tripsSection() + '</div>';
+  if (cats().some(c => c.kind === 'expense' && c.group)) return h + goalsSection() + groupedBudgets(list, spent, pace) + '</div>';
   h += goalsSection();
   const withB = [], without = [];
   for (const c of cats().filter(c => c.kind === 'expense')) {
