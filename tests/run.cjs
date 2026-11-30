@@ -791,7 +791,7 @@ async function addEntry({amount, merchant, cat, card}){
     await closeSheet(); await go('budgets');
     const row = (await page.innerText('[data-act="trip"]')).replace(/\s+/g, ' ');
     ok(/Kroatien/.test(row) && /60,00 von €\s?1\.500/.test(row) && /läuft/.test(row), 'Reise-Zeile: ' + row);
-    await page.click('[data-act="trip"]'); await page.waitForTimeout(400); ok(!(await page.$('[data-tc]')), 'Herausgenommenes kam wieder'); await closeSheet();
+    await page.$eval('[data-act="trip"]', el => el.scrollIntoView({block:'center'})); await page.click('[data-act="trip"]'); await page.waitForTimeout(400); ok(!(await page.$('[data-tc]')), 'Herausgenommenes kam wieder'); await closeSheet();
     /* Bank-Import: Buchung im Zeitraum wird markiert zugeordnet */
     const tg = await page.evaluate(d => { const l = tripTag([{id:'x1', type:'expense', amount:100, catId:'freizeit', date:d}, {id:'x2', type:'expense', amount:100, catId:'ruecklage', date:d}, {id:'x3', type:'expense', amount:100, catId:'freizeit', date:'2001-01-01'}]); return l.map(e => (e.tripId ? 'T' : '-') + (e.tripCheck ? 'C' : '')).join(); }, d);
     ok(tg === 'TC,-,-', 'tripTag: ' + tg);
@@ -821,7 +821,7 @@ async function addEntry({amount, merchant, cat, card}){
     const mp = await page.evaluate(() => { const r = buildReport({kind:'month', month:S.month, sec:{sum:1, cats:1, budget:1, list:1}}); return r.pages; });
     ok(mp >= 1, 'Monats-PDF');
     /* Löschen: Reise weg, Buchungen bleiben ohne Zuordnung */
-    await go('budgets'); await page.click('[data-act="trip"]'); await page.waitForTimeout(300); await page.click('#tr-edit'); await page.waitForTimeout(300);
+    await go('budgets'); await page.$eval('[data-act="trip"]', el => el.scrollIntoView({block:'center'})); await page.click('[data-act="trip"]'); await page.waitForTimeout(300); await page.click('#tr-edit'); await page.waitForTimeout(300);
     await page.click('#t-del'); await page.click('#t-del'); await page.waitForTimeout(500);
     r = await page.evaluate(() => ({n:(S.profile.trips || []).length, left:allEntries().filter(e => e.tripId || e.tripSkip || e.tripCheck).length, all:allEntries().length}));
     ok(r.n === 0 && r.left === 0 && r.all === 6, 'Löschen: ' + JSON.stringify(r));
