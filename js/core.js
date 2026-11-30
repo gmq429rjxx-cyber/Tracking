@@ -239,7 +239,7 @@ function dailyBase(k){
   for (const r of S.profile.recurring) if (isActive(r) && r.type === 'expense' && !isSaving(r.catId) && (P.totalBudget || P.budgets[r.catId])) due += occurrences(r, addDays(t, 1), end).length * r.amount;
   return {budget:totalBudget(k), due, spent:l => budgetSpent(l, k), hint:due ? ' · ' + money0(due) + ' Fixkosten noch fällig' : ''};
 }
-function budgetSpent(list, k){ const P = pl(k); if (P.totalBudget) return sums(list).exp; const sp = spentByCat(list); let t = 0; for (const c of cats()) if (c.kind === 'expense' && !c.saving && P.budgets[c.id]) t += sp[c.id] || 0; return t; }
+function budgetSpent(list, k){ const P = pl(k); if (P.totalBudget) return sums(list).exp; const sp = spentByCat(forBudget(list)); let t = 0; for (const c of cats()) if (c.kind === 'expense' && !c.saving && P.budgets[c.id]) t += sp[c.id] || 0; return t; }
 function totalBudget(k){ const P = pl(k); if (P.totalBudget) return P.totalBudget; let t = 0; for (const c of cats()) if (c.kind === 'expense' && !c.saving && P.budgets[c.id]) t += P.budgets[c.id]; return t || 0; }
 function billingPeriod(card, refISO){
   const d = parseISO(refISO || today()); const cd = card.closingDay;

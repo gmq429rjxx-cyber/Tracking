@@ -78,6 +78,7 @@ function entryFormHTML(d){
     '<div class="field" id="f-cat-f"' + (d.type === 'transfer' ? ' hidden' : '') + '><label for="f-cat"><span>Kategorie</span></label><div class="chips wrap" id="f-catchips"></div><div class="catall" id="f-catall" hidden></div><div class="impact" id="f-impact" hidden></div><div id="f-split"></div><select class="visually-hidden" id="f-cat" tabindex="-1" aria-hidden="true">' + catOptions(d.type === 'income' ? 'income' : 'expense', d.catId) + '</select></div>' +
     (persons().length ? '<div class="field" id="f-pers-f"><span>Für wen</span><div class="chips wrap" id="f-perschips">' + persons().map(p => '<button type="button" class="qchip" data-pers="' + esc(p.id) + '" aria-pressed="' + (d.persons || []).includes(p.id) + '"><i class="dot" style="--c:var(--c' + (p.color % 20) + ')"></i>' + esc(p.name) + '</button>').join('') + '</div></div>' : '') +
     '<div class="formgrid"><div class="field full"><span>Datum</span><div class="datebar"><button type="button" class="qchip" data-day="0">Heute</button><button type="button" class="qchip" data-day="1">Gestern</button><input class="input" type="date" id="f-date" value="' + esc(d.date || today()) + '" aria-label="Datum"></div></div>' +
+    '<div class="field full" id="f-trip-f" hidden><span>Reise</span><div class="chips wrap" id="f-tripchips"></div></div>' +
     '<div class="field full"><span id="f-card-l">' + (d.type === 'transfer' ? 'Von' : 'Karte') + '</span><div class="chips wrap" id="f-cardchips"></div><select class="visually-hidden" id="f-card" tabindex="-1" aria-hidden="true">' + cardOptions(d.cardId) + '</select></div>' +
     '<label class="field full" id="f-to-f"' + (d.type === 'transfer' ? '' : ' hidden') + '><span>Nach</span><select class="input" id="f-to">' + cardOptions(d.toCardId || '') + '</select></label>' +
     '<p class="note full" id="f-trf-note" style="margin:0"' + (d.type === 'transfer' ? '' : ' hidden') + '>Umbuchungen zählen weder als Ausgabe noch als Einnahme, z. B. Kreditkarten-Abrechnung vom Girokonto oder Bankomat-Abhebung.</p>' +
@@ -98,6 +99,8 @@ function entryFormHTML(d){
 }
 function mountEntryForm(root, draft, opts){
   opts = opts || {};
+  /* Reise: neue Ausgaben im Zeitraum einer Reise werden ihr automatisch zugeordnet, bis man selbst wählt */
+  let tripSel = draft.tripId || '', tripAuto = !(draft.id && S.entries.has(draft.id)) && !draft.tripId;
   hydrateBlobs(root);
   const form = $('#entryForm', root);
   const typeVal = () => (form.querySelector('input[name="ftype"]:checked') || {}).value || 'expense';
@@ -107,6 +110,7 @@ function mountEntryForm(root, draft, opts){
     $('#f-card-l', root).textContent = tr ? 'Von' : 'Karte'; renderCardChips();
     parts = [];
     if (!tr) { $('#f-cat', root).innerHTML = catOptions(t, t === 'income' ? 'einnahmen' : 'sonstiges'); renderCatChips(); renderSugg(); }
+    renderTrips(); renderImpact();
   };
   /* Schnelleingabe: häufige Kategorien als Chips, Händler-Vorschläge aus der eigenen Historie */
   const idx = merchantIndex();
@@ -125,13 +129,29 @@ function mountEntryForm(root, draft, opts){
       all.innerHTML = order.map(g => { const cs = list.filter(c => gOf(c) === g); return cs.length ? '<div><h4>' + esc(g || (t === 'income' ? 'Einnahmen' : 'Weitere')) + '</h4><div class="chips wrap" style="margin-top:6px">' + cs.map(c => chip(c.id)).join('') + '</div></div>' : ''; }).join('');
     }
   }
+  function renderTrips(){
+    const f = $('#f-trip-f', root); if (!f) return;
+    const t = typeVal(), on = tripsOn($('#f-date', root).value || today());
+    if (tripAuto) tripSel = t === 'expense' && on.length ? on[0].id : '';
+    const cur = tripById(tripSel), list = on.slice(); if (cur && !list.includes(cur)) list.push(cur);
+    f.hidden = t === 'transfer' || !list.length;
+    const chip = (id, name) => '<button type="button" class="qchip" data-trip="' + esc(id) + '" aria-pressed="' + (tripSel === id) + '">' + esc(name) + '</button>';
+    $('#f-tripchips', root).innerHTML = list.map(x => chip(x.id, '✈ ' + x.name)).join('') + chip('', 'Keine');
+  }
   function renderImpact(){
     const box = $('#f-impact', root); if (!box) return;
+    const tr = typeVal() !== 'transfer' && tripById(tripSel);
+    if (tr) {
+      const amt = Math.abs(toCents(amountEl.value) || 0), sign = typeVal() === 'income' ? -1 : 1, sp = tripEntries(tr).filter(e => e.id !== draft.id).reduce((a, e) => a + (e.type === 'expense' ? e.amount : isRefund(e) ? -e.amount : 0), 0), after = sp + sign * amt, b = tr.budget, tc = catById(tripCat(tr) || '');
+      box.hidden = false; box.className = 'impact' + (b ? ' ' + (after > b ? 'bad' : 'ok') : '');
+      box.innerHTML = b ? '<span>✈ ' + esc(tr.name) + (amt ? ' danach' : '') + ': ' + money0(after) + ' / ' + money0(b) + '</span><b>' + (b - after >= 0 ? 'noch ' + money0(b - after) : money0(after - b) + ' drüber') + '</b>' : '<span>Zählt zur Reise ' + esc(tr.name) + (tc && tc.id ? ' (Budget ' + esc(tc.name) + ')' : '') + '</span>';
+      return;
+    }
     const cid = catEl.value, c = catById(cid), b = pl($('#f-date', root).value || today()).budgets[cid];
     const back = typeVal() === 'income' && c && c.kind === 'expense' && !c.saving;   // Erstattung senkt das Budget
     if ((typeVal() !== 'expense' && !back) || !b || !c || c.saving) { box.hidden = true; return; }
     const k = mkey($('#f-date', root).value || today()), amt = Math.max(0, Math.abs(toCents(amountEl.value) || 0) - partSum());
-    const sp = spentByCat(entriesIn(k).filter(e => e.id !== draft.id))[cid] || 0;
+    const sp = spentByCat(forBudget(entriesIn(k).filter(e => e.id !== draft.id)))[cid] || 0;
     const after = back ? sp - amt : sp + amt, st = catState(c, after, b, paceOf(k)), left = b - after;
     box.hidden = false; box.className = 'impact ' + (st === 'done' ? 'ok' : st === 'open' ? '' : st);
     box.innerHTML = '<span>' + esc(c.name) + (amt ? ' danach' : '') + ': ' + money0(after) + ' / ' + money0(b) + '</span><b>' + (left >= 0 ? 'noch ' + money0(left) : money0(-left) + ' drüber') + '</b>';
@@ -187,7 +207,7 @@ function mountEntryForm(root, draft, opts){
     $('#f-cardchips', root).innerHTML = activeCards(cur).map(c => '<button type="button" class="qchip" data-card="' + esc(c.id) + '" aria-pressed="' + (c.id === cur) + '"><i class="cardglyph" style="--c:var(--c' + (c.color % 20) + ');width:18px;height:12px;border-radius:3px"></i>' + esc(c.name) + '</button>').join('') +
       (typeVal() === 'transfer' ? '' : '<button type="button" class="qchip" data-card="" aria-pressed="' + (!cur) + '">Ohne</button>');
   }
-  function renderDay(){ renderImpact(); syncDate($('#f-date', root)); const v = $('#f-date', root).value; root.querySelectorAll('[data-day]').forEach(b => { const d = new Date(); d.setDate(d.getDate() - Number(b.dataset.day)); b.setAttribute('aria-pressed', String(isoOf(d) === v)); }); }
+  function renderDay(){ renderTrips(); renderImpact(); syncDate($('#f-date', root)); const v = $('#f-date', root).value; root.querySelectorAll('[data-day]').forEach(b => { const d = new Date(); d.setDate(d.getDate() - Number(b.dataset.day)); b.setAttribute('aria-pressed', String(isoOf(d) === v)); }); }
   function renderSugg(){
     const t = typeVal(), q = merchEl.value.trim().toLowerCase();
     let list = idx.filter(m => m.type === t);
@@ -217,6 +237,7 @@ function mountEntryForm(root, draft, opts){
   });
   renderCatChips(); renderSugg(); renderCardChips(); renderDay();
   amountEl.addEventListener('input', () => { splitNote(); renderImpact(); });
+  $('#f-tripchips', root).addEventListener('click', ev => { const b = ev.target.closest('[data-trip]'); if (!b) return; tripSel = b.dataset.trip; tripAuto = false; renderTrips(); renderImpact(); });
   const pc = $('#f-perschips', root);
   if (pc) {
     pc.addEventListener('click', ev => { const b = ev.target.closest('[data-pers]'); if (!b) return; b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); pc.dataset.touched = '1'; });
@@ -256,6 +277,7 @@ function mountEntryForm(root, draft, opts){
     else { delete e.toCardId; e.catId = $('#f-cat', root).value; e.merchant = $('#f-merchant', root).value.trim(); }
     if (type !== 'transfer' && persons().length) { const ps = [...root.querySelectorAll('#f-perschips [aria-pressed="true"]')].map(b => b.dataset.pers); if (ps.length) e.persons = ps; else delete e.persons; }
     if (type === 'transfer') delete e.persons;
+    if (type !== 'transfer' && tripById(tripSel)) e.tripId = tripSel; else delete e.tripId;
     applySplit(e, split.size ? [{catId:e.catId, amount:e.amount - [...split.values()].reduce((a, v) => a + v, 0)}].concat([...split].map(([catId, amount]) => ({catId, amount}))).sort((a, b) => b.amount - a.amount) : null);
     if (!e.splits && e.items) e.items = e.items.map(it => { const o = Object.assign({}, it); delete o.c; return o; });   // ohne Aufteilung gilt allein die Kategorie der Buchung
     if (type !== 'transfer') { const tx = $('#f-tax', root), wa = $('#f-warr', root); if (tx) { if (tx.value) e.tax = tx.value; else delete e.tax; } if (wa) { if (wa.value) e.warrantyUntil = wa.value; else delete e.warrantyUntil; } }
@@ -387,7 +409,7 @@ function openReconcile(id){
 }
 /* ---------- Monatsrückblick ---------- */
 function openReview(k){
-  const list = entriesIn(k), s = sums(list), sp = spentByCat(list), prev = sums(entriesIn(addMonths(k, -1)));
+  const list = entriesIn(k), s = sums(list), sp = spentByCat(forBudget(list)), prev = sums(entriesIn(addMonths(k, -1)));
   const exp = cats().filter(c => c.kind === 'expense'), groups = (S.profile.groups || []).concat([...new Set(exp.map(c => c.group || ''))]).filter((g, i, a) => a.indexOf(g) === i);
   const rows = groups.map(g => { const cs = exp.filter(c => (c.group || '') === g); const plan = cs.reduce((a, c) => a + (pl(k).budgets[c.id] || 0), 0), ist = cs.reduce((a, c) => a + (sp[c.id] || 0), 0); return {g:g || 'Ohne Gruppe', plan, ist, sav:cs.length && cs.every(c => c.saving)}; }).filter(r => r.plan || r.ist);
   const over = exp.filter(c => pl(k).budgets[c.id] && !c.saving && (sp[c.id] || 0) > pl(k).budgets[c.id]).map(c => ({c, d:(sp[c.id] || 0) - pl(k).budgets[c.id]})).sort((a, b) => b.d - a.d);
@@ -406,8 +428,8 @@ function openBudget(catId){
   const c = total ? null : catById(catId);
   const P = pl(S.month), yb = (P.yearBudgets || {})[catId], perYear = !total && !P.budgets[catId] && !!yb;
   const cur = total ? P.totalBudget : (perYear ? yb : P.budgets[catId]);
-  const spent = total ? sums(entriesIn(S.month)).exp : (spentByCat(entriesIn(S.month))[catId] || 0);
-  const prev3 = [1, 2, 3].map(i => { const l = entriesIn(addMonths(S.month, -i)); return total ? sums(l).exp : (spentByCat(l)[catId] || 0); });
+  const spent = total ? sums(entriesIn(S.month)).exp : (spentByCat(forBudget(entriesIn(S.month)))[catId] || 0);
+  const prev3 = [1, 2, 3].map(i => { const l = entriesIn(addMonths(S.month, -i)); return total ? sums(l).exp : (spentByCat(forBudget(l))[catId] || 0); });
   const avg = Math.round(prev3.reduce((a, b) => a + b, 0) / 3);
   openSheet(total ? 'Gesamtbudget' : 'Budget: ' + c.name,
     '<form id="bForm" style="display:flex;flex-direction:column;gap:14px" novalidate>' + (total ? '' : '<div class="seg" role="radiogroup"><input type="radio" name="bper" id="bp-m" value="m"' + (perYear ? '' : ' checked') + '><label for="bp-m">Pro Monat</label><input type="radio" name="bper" id="bp-y" value="y"' + (perYear ? ' checked' : '') + '><label for="bp-y">Pro Jahr</label></div>') + '<label class="field"><span id="b-lbl">' + (perYear ? 'Jahreslimit' : 'Monatslimit') + '</span><span class="amount-wrap"><b>€</b><input class="input amount" id="b-amount" inputmode="decimal" placeholder="600" value="' + (cur ? esc((cur / 100).toFixed(2).replace('.', ',')) : '') + '"></span></label>' +

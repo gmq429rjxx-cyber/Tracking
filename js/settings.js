@@ -253,7 +253,7 @@ const strList = v => Array.isArray(v) ? v.filter(isStr) : [];
 function cleanBackupEntry(e){
   if (!e || typeof e !== 'object' || !isStr(e.id) || !e.id || e.id.length > 200 || !validISO(e.date) || typeof e.amount !== 'number' || !Number.isFinite(e.amount) || !['expense', 'income', 'transfer'].includes(e.type)) return null;
   const o = clean(e); o.amount = Math.round(o.amount);
-  for (const k of ['merchant', 'merchantRaw', 'note', 'catId', 'cardId', 'toCardId', 'recurringId', 'receiptNo', 'receiptHash', 'importKey', 'source', 'currency']) if (o[k] != null && !isStr(o[k])) delete o[k];
+  for (const k of ['merchant', 'merchantRaw', 'note', 'catId', 'cardId', 'toCardId', 'recurringId', 'tripId', 'receiptNo', 'receiptHash', 'importKey', 'source', 'currency']) if (o[k] != null && !isStr(o[k])) delete o[k];
   if (o.tax != null && !(isStr(o.tax) && hasOwn(TAX, o.tax))) delete o.tax;
   for (const k of ['warrantyUntil', 'dueDate']) if (o[k] != null && o[k] !== '' && !validISO(o[k])) delete o[k];
   for (const k of ['persons', 'bankKeys']) if (o[k] != null) o[k] = strList(o[k]);
@@ -275,6 +275,7 @@ function cleanBackupProfile(raw){
   p.cards = named(p.cards).map(c => Object.assign(c, {kind:hasOwn(KIND, c.kind) ? c.kind : 'debit', color:colorNo(c.color)}, c.last4 == null ? {} : {last4:isStr(c.last4) || typeof c.last4 === 'number' ? String(c.last4).slice(0, 8) : ''}));
   if (p.persons != null) p.persons = named(p.persons).map(x => Object.assign(x, {color:colorNo(x.color)}));
   if (p.goals != null) p.goals = named(p.goals).filter(g => Number.isFinite(g.target));
+  if (p.trips != null) p.trips = named(p.trips).filter(t => validISO(t.from) && validISO(t.to) && t.from <= t.to).slice(0, 500).map(t => ({id:t.id.slice(0, 80), name:t.name.slice(0, 80), from:t.from, to:t.to, budget:Number.isFinite(t.budget) && t.budget > 0 ? Math.round(t.budget) : null, catId:isStr(t.catId) ? t.catId : ''}));
   p.recurring = p.recurring.filter(r => r && typeof r === 'object' && isStr(r.id) && r.id && Number.isFinite(r.amount) && validISO(r.startDate) && (r.type == null || ['expense', 'income', 'transfer'].includes(r.type))).map(r => Object.assign(r, {freq:hasOwn(FREQ, r.freq) ? r.freq : 'monthly'}));
   for (const k of ['budgets', 'yearBudgets']) if (p[k] != null) p[k] = map(p[k], Number.isFinite);
   for (const k of ['bankMap', 'ibanMap', 'walletMap', 'merchantAlias']) if (p[k] != null) p[k] = map(p[k], isStr);
@@ -312,7 +313,7 @@ function loadJson(d, fileName){
       else {
         p = clean(S.profile);
         const addById = (k) => { p[k] = p[k] || []; for (const x of (q[k] || [])) if (!p[k].some(y => y.id === x.id)) p[k].push(x); };
-        addById('categories'); addById('cards'); addById('recurring'); addById('goals'); addById('persons');
+        addById('categories'); addById('cards'); addById('recurring'); addById('goals'); addById('persons'); addById('trips');
         for (const k of ['budgets', 'yearBudgets', 'bankMap', 'ibanMap', 'walletMap', 'merchantAlias', 'personAlias']) { p[k] = p[k] || {}; for (const [a, v] of Object.entries(q[k] || {})) if (p[k][a] == null) p[k][a] = v; }
         p.ignoredImports = [...new Set((p.ignoredImports || []).concat(q.ignoredImports || []))];
         for (const k of ['totalBudget', 'plannedIncome', 'planNote']) if (!p[k] && q[k]) p[k] = q[k];

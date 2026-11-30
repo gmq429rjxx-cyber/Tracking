@@ -218,7 +218,7 @@ function runChecks(r, d, cardMatch, mergeTarget){
   else if (cardMatch.how === 'unknown') out.push(['info', 'Karte •••• ' + cardMatch.l4 + ' ist nicht angelegt. Bitte Karte wählen.']);
   else if (cardMatch.how === 'cash') out.push(['ok', 'Barzahlung erkannt.']);
   if (d.type === 'expense' && d.amount) {
-    const sh = catShares(d), sp = spentByCat(entriesIn(mkey(d.date)).filter(e => e.id !== d.id));
+    const sh = catShares(d), sp = spentByCat(forBudget(entriesIn(mkey(d.date)).filter(e => e.id !== d.id)));
     if (sh.length > 1) out.push(['info', 'Aufgeteilt nach Artikeln: ' + sh.map(([c, v]) => catById(c).name + ' ' + money(v)).join(', ') + '. Unten änderbar.']);
     for (const [c, v] of sh) {
       const b = pl(d.date).budgets[c]; if (!b) continue;

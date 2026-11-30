@@ -61,6 +61,8 @@ const ACTIONS = {
   'sw-del': t => { if (!t.dataset.sure) { t.dataset.sure = '1'; t.textContent = 'Sicher?'; return; } haptic(); deleteEntries([t.dataset.id]).then(() => toast('Gelöscht')); },
   'sw-settle': t => { const e = S.entries.get(t.dataset.id); haptic(); if (e) saveEntry(Object.assign(clean(e), {pending:false, settledManually:today()})).then(() => toast('Als gebucht markiert')); },
   'goal-add': t => openGoal(null),
+  'trip': t => openTrip(t.dataset.id),
+  'trip-new': t => openTripEdit(null),
   'pers-filter': t => showEntries({fPers:t.dataset.id, fType:''}),
   'scan-q-stop': t => stopScanQueue(),
   'sub-rule': t => subToRule(t.dataset.key),

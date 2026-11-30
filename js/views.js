@@ -35,7 +35,7 @@ function entryRow(e, withDate){
   const title = e.merchant || cat.name;
   const pn = personNames(e);
   const cl = catLabel(e);
-  const sub = [isWithdrawal(e) ? 'Entnahme ' + cat.name : isRefund(e) ? 'Erstattung ' + cat.name : cl !== title ? cl : '', pn.length ? pn.join(', ') : '', card ? card.name : (e.cardId ? 'Karte gelöscht' : ''), e.note && !(e.example && e.note === 'Beispiel') ? e.note : ''].filter(Boolean).join(' · ');
+  const sub = [isWithdrawal(e) ? 'Entnahme ' + cat.name : isRefund(e) ? 'Erstattung ' + cat.name : cl !== title ? cl : '', pn.length ? pn.join(', ') : '', card ? card.name : (e.cardId ? 'Karte gelöscht' : ''), e.tripId && tripById(e.tripId) ? '✈ ' + tripById(e.tripId).name : '', e.note && !(e.example && e.note === 'Beispiel') ? e.note : ''].filter(Boolean).join(' · ');
   const inc = e.type === 'income';
   return '<button class="row" data-act="edit" data-id="' + esc(e.id) + '">' + badge(cat) + '<span class="row-main"><span class="row-title">' + esc(title) + (e.bankKeys && e.bankKeys.length ? ' ' + ICON.bank.replace('<svg ', '<svg class="clip" aria-label="Bank-PDF" ') : '') + (e.receipts && e.receipts.length ? ' ' + ICON.clip : '') + (e.pending ? ' <span class="chip info">vorgemerkt</span>' : '') + '</span><span class="row-sub">' + esc(sub || ' ') + '</span></span><span class="row-end"><span class="row-amt ' + (inc ? 'pos' : '') + '">' + (inc ? '+ ' : '− ') + money(e.amount) + (e._full ? '<small>von ' + money(e._full) + '</small>' : '') + '</span>' + (withDate ? '<span class="row-date">' + esc(DAY.format(parseISO(e.date))) + '</span>' : '') + '</span></button>';
 }
@@ -66,7 +66,7 @@ function viewOverview(){
   if (tb) {
     /* Kurz: Ausgaben in Kategorien mit Monatsbudget gegen das Monatsbudget; was nicht mitzählt (Jahresbudget, ohne Budget), steht in Klammern */
     const left = tb - bsAll, out = [];
-    if (!pl().totalBudget) { const sp = spentByCat(list); for (const c of cats()) if (c.kind === 'expense' && !c.saving && !pl().budgets[c.id] && sp[c.id] > 0) out.push(c.name); }
+    if (!pl().totalBudget) { const sp = spentByCat(forBudget(list)); for (const c of cats()) if (c.kind === 'expense' && !c.saving && !pl().budgets[c.id] && sp[c.id] > 0) out.push(c.name); }
     const parts = [money0(bsAll) + ' von ' + money0(tb) + ' Budget' + (out.length ? ' (ohne ' + esc(out.length <= 2 ? out.join(', ') : out.length + ' Kategorien') + ')' : ''),
       left >= 0 ? 'noch ' + money0(left) : '<b class="badtxt">' + money0(-left) + ' drüber</b>'];
     if (isCur) parts.push((dim(k) - daysGone) + ' Tage übrig');
@@ -98,7 +98,7 @@ function viewOverview(){
     if (notes.length) h += '<div class="list">' + notes.join('') + '</div>'; }
   if ((S.profile.goals || []).length) h += '<section class="block"><div class="block-head"><h2>Sparziele</h2><button class="linkbtn" data-act="tab" data-tab="budgets">Alle</button></div><div class="list">' + S.profile.goals.slice(0, 2).map(goalRow).join('') + '</div></section>';
   // budgets needing attention
-  const spent = spentByCat(list);
+  const spent = spentByCat(forBudget(list));
   const rows = cats().filter(c => c.kind === 'expense' && !c.saving && pl().budgets[c.id]).map(c => ({c, spent:spent[c.id] || 0, budget:pl().budgets[c.id]})).map(r => Object.assign(r, {st:catState(r.c, r.spent, r.budget, pace), ratio:r.spent / r.budget})).sort((a, b) => b.ratio - a.ratio);
   h += '<section class="block"><div class="block-head"><h2>Budgets</h2><button class="linkbtn" data-act="tab" data-tab="budgets">Alle</button></div>';
   if (!rows.length) h += '<div class="list"><div class="empty"><strong>Noch keine Budgets</strong><span>Lege pro Kategorie ein Monatslimit fest. Dann siehst du hier, wo du drüber bist.</span><button class="btn small" data-act="tab" data-tab="budgets">Budgets festlegen</button></div></div>';
@@ -251,7 +251,7 @@ function fillEntries(){
 
 function yearRow(c, yb){
   const y = S.month.slice(0, 4), cy = String(new Date().getFullYear()) === y;
-  const sp = spentByCat(entriesIn(y).filter(e => e.type === 'expense'))[c.id] || 0;
+  const sp = spentByCat(forBudget(entriesIn(y)).filter(e => e.type === 'expense'))[c.id] || 0;
   const t = new Date(), pace = cy ? (t - new Date(t.getFullYear(), 0, 1)) / 864e5 / 365 : 1;
   const st = budgetState(sp, yb, pace), left = yb - sp;
   return '<button class="brow" data-act="budget-edit" data-cat="' + esc(c.id) + '"><span class="brow-top">' + badge(c) + '<span class="row-main"><span class="row-title">' + esc(c.name) + '</span><span class="row-sub">Jahresbudget ' + esc(y) + '</span></span>' + stChip(st) + '</span>' +
@@ -345,13 +345,13 @@ function openGoal(id){
     });
 }
 function viewBudgets(){
-  const k = S.month, list = entriesIn(k), spent = spentByCat(list), pace = paceOf(k), tb = totalBudget();
+  const k = S.month, list = entriesIn(k), spent = spentByCat(forBudget(list)), pace = paceOf(k), tb = totalBudget();
   let h = monthBar(monthLabel(k), 'month') + '<div style="display:flex;flex-direction:column;gap:18px">';
   const bs = budgetSpent(list), st = tb ? budgetState(bs, tb, pace) : null, left = tb - bs, hasSav = cats().some(c => c.saving);
   h += '<section class="hero flat"><div class="hero-top"><div><div class="eyebrow">' + (!tb ? 'Ausgaben' : left >= 0 ? 'Noch verfügbar' : 'Über dem Budget') + '</div><div class="big' + (tb && left < 0 ? ' badtxt' : '') + '">' + (tb ? money0(Math.abs(left)) : money0(bs)) + '</div><div class="note">' + (tb ? money(bs) + ' von ' + money0(tb) + ' ausgegeben' + (hasSav ? ', ohne Sparen' : '') : 'Noch kein Gesamtbudget') + '</div></div>' + (tb ? budgetRing(bs, tb, k === mkey(today()) ? pace : null, st) : '') + '</div>';
   h += '<div><button class="linkbtn" data-act="budget-edit" data-cat="__total">' + (pl().totalBudget ? 'Gesamtbudget ändern' : 'Eigenes Gesamtbudget festlegen') + '</button></div>';
   h += '</section>';
-  if (cats().some(c => c.kind === 'expense' && c.group)) return h + goalsSection() + groupedBudgets(list, spent, pace) + '</div>';
+  if (cats().some(c => c.kind === 'expense' && c.group)) return h + goalsSection() + groupedBudgets(list, spent, pace) + tripsSection() + '</div>';
   h += goalsSection();
   const withB = [], without = [];
   for (const c of cats().filter(c => c.kind === 'expense')) {
@@ -367,7 +367,7 @@ function viewBudgets(){
   if (without.length) {
     h += '<section class="block"><div class="block-head"><h2>Ohne Budget</h2></div><div class="list">' + without.sort((a, b) => b.spent - a.spent).map(r => '<button class="row" data-act="budget-edit" data-cat="' + esc(r.c.id) + '">' + badge(r.c) + '<span class="row-main"><span class="row-title">' + esc(r.c.name) + '</span><span class="row-sub">Budget festlegen</span></span><span class="row-amt">' + money(r.spent) + '</span></button>').join('') + '</div></section>';
   }
-  return h + '</div>';
+  return h + tripsSection() + '</div>';
 }
 
 function viewCards(){

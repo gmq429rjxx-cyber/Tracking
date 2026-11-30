@@ -770,6 +770,48 @@ async function addEntry({amount, merchant, cat, card}){
     const nx = await page.evaluate(() => addMonths(mkey(today()), 1)); await page.fill('#pl-from', nx); await page.click('#pl-go'); await page.waitForTimeout(500);
     r = await st(); ok(r.cur === 30000 && r.prev === 25000 && r.next === 50000 && r.mirror === 50000, 'Plan ab nächstem Monat: ' + JSON.stringify(r));
   });
+  await test('Reisen: Urlaub anlegen, Buchungen zuordnen, zählt aufs Reisen-Budget statt Freizeit, neue Einträge automatisch, Löschen', async () => {
+    await fresh(); await loadPlan();
+    const d = today(), plus = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+    await seed(`(p, es) => { const d = '${d}';
+      es.put({id:'r1', type:'expense', amount:6000, catId:'freizeit', date:d, merchant:'Konoba Bura'}); es.put({id:'r2', type:'expense', amount:3000, catId:'lebensmittel', date:d, merchant:'Markt daheim'});
+      es.put({id:'r3', type:'expense', amount:80000, catId:'wohnen', date:d, merchant:'Miete', recurringId:'x'}); es.put({id:'r4', type:'expense', amount:50000, catId:'ruecklage', date:d, merchant:'Sparen'}); }`);
+    await go('budgets'); await page.click('[data-act="trip-new"]'); await page.waitForTimeout(300);
+    await page.fill('#t-name', 'Kroatien'); await page.fill('#t-from', d); await page.fill('#t-to', plus(5)); await page.fill('#t-budget', '1500');
+    ok(await page.$eval('#t-cat', s => s.value) === 'reisen', 'Standard soll Reisen sein');
+    await page.click('#tForm button[type=submit]'); await page.waitForTimeout(400);
+    const cand = await page.$$eval('[data-tc]', l => l.map(c => c.dataset.tc).sort().join());
+    ok(cand === 'r1,r2', 'Vorschläge ohne Dauerauftrag/Sparen: ' + cand);
+    await page.uncheck('[data-tc="r2"]'); await page.click('#tr-assign'); await page.waitForTimeout(500);
+    let r = await page.evaluate(() => { const l = entriesIn(S.month), b = spentByCat(forBudget(l)), st = spentByCat(l); return {trip:S.entries.get('r1').tripId || '', r2:S.entries.get('r2').tripId || '', fzB:b.freizeit || 0, reB:b.reisen || 0, fzStat:st.freizeit || 0}; });
+    ok(r.trip && !r.r2 && r.fzB === 0 && r.reB === 6000 && r.fzStat === 6000, 'Zuordnung/Budget: ' + JSON.stringify(r));
+    ok(/Konoba Bura/.test(await page.innerText('#sheet')), 'Buchung fehlt in der Reise');
+    await closeSheet(); await go('budgets');
+    const row = (await page.innerText('[data-act="trip"]')).replace(/\s+/g, ' ');
+    ok(/Kroatien/.test(row) && /60,00 von €\s?1\.500/.test(row) && /1 zuordnen/.test(row), 'Reise-Zeile: ' + row);
+    /* neuer Eintrag im Zeitraum: automatisch der Reise zugeordnet, „Keine“ hebt es auf */
+    await page.click('.tabbar [data-act="add"]'); await page.waitForTimeout(300);
+    ok(!(await page.$('#f-trip-f[hidden]')), 'Reise-Feld fehlt');
+    ok(await page.getAttribute('#f-tripchips [data-trip]:not([data-trip=""])', 'aria-pressed') === 'true', 'nicht vorausgewählt');
+    await page.fill('#f-amount', '25'); await page.fill('#f-merchant', 'Tankstelle Split');
+    ok(/Kroatien danach: €\s?85 \/ €\s?1\.500/.test(await page.innerText('#f-impact')), 'Wirkung: ' + await page.innerText('#f-impact'));
+    await page.click('#f-save'); await page.waitForTimeout(450);
+    await page.click('.tabbar [data-act="add"]'); await page.waitForTimeout(300);
+    await page.fill('#f-amount', '10'); await page.fill('#f-merchant', 'Zuhause'); await page.click('#f-tripchips [data-trip=""]'); await page.click('#f-save'); await page.waitForTimeout(450);
+    r = await page.evaluate(() => { const a = allEntries(); return {t:(a.find(e => e.merchant === 'Tankstelle Split') || {}).tripId || '', h:(a.find(e => e.merchant === 'Zuhause') || {}).tripId || ''}; });
+    ok(r.t && !r.h, 'Automatik/Keine: ' + JSON.stringify(r));
+    /* außerhalb des Zeitraums kein Reise-Feld */
+    await page.click('.tabbar [data-act="add"]'); await page.waitForTimeout(300); await page.fill('#f-date', plus(30)); await page.dispatchEvent('#f-date', 'change'); await page.waitForTimeout(150);
+    ok(await page.$('#f-trip-f[hidden]'), 'Reise-Feld außerhalb sichtbar'); await closeSheet();
+    /* Backup-Prüfung */
+    const bk = await page.evaluate(() => { const p = clean(S.profile); p.trips.push({id:'bad', name:'X', from:'2026-05-10', to:'2026-05-01'}, {id:'ok2', name:'Y', from:'2026-01-01', to:'2026-01-02', budget:-5}); const q = cleanBackupProfile(p); return q.trips.map(t => t.name + ':' + t.budget).join(); });
+    ok(bk === 'Kroatien:150000,Y:null', 'Backup: ' + bk);
+    /* Löschen: Reise weg, Buchungen bleiben ohne Zuordnung */
+    await go('budgets'); await page.click('[data-act="trip"]'); await page.waitForTimeout(300); await page.click('#tr-edit'); await page.waitForTimeout(300);
+    await page.click('#t-del'); await page.click('#t-del'); await page.waitForTimeout(500);
+    r = await page.evaluate(() => ({n:(S.profile.trips || []).length, left:allEntries().filter(e => e.tripId).length, all:allEntries().length}));
+    ok(r.n === 0 && r.left === 0 && r.all === 6, 'Löschen: ' + JSON.stringify(r));
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);

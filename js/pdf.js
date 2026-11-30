@@ -138,7 +138,7 @@ function buildReport(o){
     }
   }
   if (o.sec.budget && !o.person && !o.taxOnly) {
-    const by = spentByCat(list), now = today(), span = reportDays(r.from, r.to);
+    const by = spentByCat(forBudget(list)), now = today(), span = reportDays(r.from, r.to);
     /* Budget über den Zeitraum: Monatsbudgets tageweise anteilig (volle Monate = volles Budget), Jahresbudgets anteilig nach Tagen; im Einzelmonat nur Monatsbudgets wie in der App */
     const fr = budgetShare(r.from, r.to, o.kind !== 'month');
     const pace = now >= r.to ? 1 : now < r.from ? 0 : reportDays(r.from, now) / span;

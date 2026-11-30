@@ -384,3 +384,4 @@ input[type=checkbox][switch]{accent-color:var(--ok);width:auto;height:auto}
 .dblock{width:36px;height:40px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none;background:var(--surface-2);line-height:1.05}
 .dblock b{font-family:var(--f-display);font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
 .dblock i{font-style:normal;font-size:11px;color:var(--muted)}
+.tpick{cursor:pointer}.tpick input{width:22px;height:22px;flex:none;margin:0;accent-color:var(--accent)}
