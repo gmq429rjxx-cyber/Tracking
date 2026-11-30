@@ -112,7 +112,7 @@ function normItems(list){
 const splitCat = id => typeof id === 'string' && cats().some(c => c.id === id && c.kind === 'expense' && !c.saving);
 const splitCats = () => cats().filter(c => c.kind === 'expense' && !c.saving);
 /* Was in welche Kategorie gehört – als Hinweis für die KI und für alte Belege ohne Artikel-Kategorie */
-const CAT_SCOPE = {lebensmittel:'food, drinks, Pfand', haushalt:'drugstore, hygiene, cleaning and household articles', kinder:'nappies, baby food, toys, children\'s articles', shopping:'clothing, shoes, textiles (also for children)', schule:'school supplies', gesundheit:'medicine, pharmacy products', geschenke:'gift articles', mobilitaet:'fuel'};
+const CAT_SCOPE = {lebensmittel:'groceries for home: food, drinks, Pfand; NOT restaurants, takeaway, fast food or cafés', freizeit:'eating out: restaurants, takeaway, delivery, fast food, cafés, canteen; cinema, events, leisure', haushalt:'drugstore, hygiene, cleaning and household articles', kinder:'nappies, baby food, toys, children\'s articles', shopping:'clothing, shoes, textiles (also for children)', schule:'school supplies', gesundheit:'medicine, pharmacy products', geschenke:'gift articles', mobilitaet:'fuel'};
 const GROUP_CAT = Object.assign({'Drogerie & Hygiene':'haushalt', 'Haushalt & Reinigung':'haushalt', 'Baby & Kind':'kinder', Pfand:'lebensmittel'}, Object.fromEntries(ITEM_GROUPS.slice(0, 10).map(g => [g, 'lebensmittel'])));
 /* Kategorie eines Artikels: die gespeicherte, sonst aus der Warengruppe geraten, sonst die der Buchung */
 function itemCat(it, main, guess){
@@ -490,7 +490,7 @@ function renderInbox(items, skipped, bad){
       if (ai) ai.onclick = async () => {
         sync();
         const todo = items.map((it, i) => ({i, m:it.merchant})).filter(x => items[x.i].use && !items[x.i].catId && !items[x.i].refund);
-        const list = cats().filter(c => c.kind === 'expense').map(c => c.id + ' = ' + c.name).join('\n');
+        const list = cats().filter(c => c.kind === 'expense').map(c => c.id + ' = ' + c.name + (hasOwn(CAT_SCOPE, c.id) && !c.saving ? ' (' + CAT_SCOPE[c.id] + ')' : '')).join('\n');
         const prompt = 'Assign each Austrian card payment merchant string to one expense category and give a short clean merchant name (e.g. "BILLA DANKT 1234 MUSTERORT" -> "Billa").\nCategories (id = name):\n' + list + '\nMerchants:\n' + todo.map(x => x.i + ': ' + x.m).join('\n') + '\nReply with only a JSON array: [{"i": number, "categoryId": string, "merchant": string}]';
         await aiSuggest(ai, $('#ib-ai-st', root), prompt, r => {
           const it = items[Number(r.i)]; if (!it) return;

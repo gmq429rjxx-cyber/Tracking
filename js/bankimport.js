@@ -175,7 +175,7 @@ function renderBankReview(rows, skipped, failed){
       if (ai) ai.onclick = async () => {
         read();
         const todo = rows.map((r, i) => ({i, r})).filter(x => x.r.use && x.r.action === 'new' && x.r.type !== 'transfer' && !x.r.catId);
-        const list = cats().filter(c => c.kind === 'expense' || c.kind === 'income').map(c => c.id + ' = ' + c.name + ' (' + (c.kind === 'income' ? 'Einnahme' : 'Ausgabe') + ')').join('\n');
+        const list = cats().filter(c => c.kind === 'expense' || c.kind === 'income').map(c => c.id + ' = ' + c.name + ' (' + (c.kind === 'income' ? 'Einnahme' : 'Ausgabe') + (c.kind === 'expense' && hasOwn(CAT_SCOPE, c.id) && !c.saving ? ': ' + CAT_SCOPE[c.id] : '') + ')').join('\n');
         const prompt = 'Assign each Austrian bank booking text to one category and give a short clean German merchant or payer name (e.g. "TURMOEL 158 2140" -> "Turmöl", "Lidl Dankt 480, Musterort" -> "Lidl"). Expenses must get an Ausgabe category, incomes an Einnahme category, refunds (money back from a shop) the Ausgabe category of the original purchase.\nCategories (id = name):\n' + list + '\nBookings:\n' + todo.map(x => x.i + ': ' + (x.r.p.refund ? '[Erstattung] ' : x.r.type === 'income' ? '[Einnahme] ' : '[Ausgabe] ') + (x.r.p.merchantRaw || x.r.p.merchant)).join('\n') + '\nReply with only a JSON array: [{"i": number, "categoryId": string, "merchant": string}]';
         await aiSuggest(ai, $('#bk-ai-st', root), prompt, x => {
           const r = rows[Number(x.i)]; if (!r) return;
