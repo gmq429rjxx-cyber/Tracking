@@ -825,7 +825,7 @@ async function addEntry({amount, merchant, cat, card}){
     const mp = await page.evaluate(() => { const r = buildReport({kind:'month', month:S.month, sec:{sum:1, cats:1, budget:1, list:1}}); return r.pages; });
     ok(mp >= 1, 'Monats-PDF');
     /* Löschen: Reise weg, Buchungen bleiben ohne Zuordnung */
-    await go('budgets'); await clickTrip('Löschen'); await page.waitForTimeout(300); await page.click('#tr-edit'); await page.waitForTimeout(300);
+    await go('budgets'); await page.reload(); await page.waitForTimeout(700); await clickTrip('Löschen'); await page.waitForTimeout(300); await page.click('#tr-edit'); await page.waitForTimeout(300);
     await page.click('#t-del'); await page.click('#t-del'); await page.waitForTimeout(500);
     r = await page.evaluate(() => ({n:(S.profile.trips || []).length, left:allEntries().filter(e => e.tripId || e.tripSkip || e.tripCheck).length, all:allEntries().length}));
     ok(r.n === 0 && r.left === 0 && r.all === 6, 'Löschen: ' + JSON.stringify(r));
