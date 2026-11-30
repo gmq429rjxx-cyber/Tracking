@@ -82,11 +82,12 @@ const pdfMonths = m => { const r = Math.round(m * 10) / 10; return (Number.isInt
 function reportRange(o){
   if (o.kind === 'month') return {from:o.month + '-01', to:o.month + '-' + String(dim(o.month)).padStart(2, '0'), label:monthLabel(o.month)};
   if (o.kind === 'year') return {from:o.year + '-01-01', to:o.year + '-12-31', label:'Jahr ' + o.year};
+  if (o.kind === 'trip') { const t = tripById(o.trip) || {from:today(), to:today(), name:'?'}; const l = allEntries().filter(e => e.tripId === t.id).map(e => e.date); return {from:[t.from].concat(l).sort()[0], to:[t.to].concat(l).sort().pop(), label:'Reise ' + t.name, trip:t}; }
   const f = o.from <= o.to ? o.from : o.to, t = o.from <= o.to ? o.to : o.from;
   return {from:f, to:t, label:dmy(f) + ' bis ' + dmy(t)};
 }
 function reportEntries(o, r){
-  let l = allEntries().filter(e => typeof e.date === 'string' && e.date >= r.from && e.date <= r.to);
+  let l = r.trip ? allEntries().filter(e => e.tripId === r.trip.id && typeof e.date === 'string') : allEntries().filter(e => typeof e.date === 'string' && e.date >= r.from && e.date <= r.to);   // Reise: alle zugeordneten, auch im Voraus bezahlte
   if (o.card) l = l.filter(e => e.cardId === o.card || e.toCardId === o.card);
   if (o.cat) { const has = o.cat.startsWith('g:') ? (id => (catById(id).group || '') === o.cat.slice(2)) : (id => id === o.cat); l = l.map(e => catPart(e, has)).filter(Boolean); }   // aufgeteilte Buchungen mit ihrem Teilbetrag
   if (o.taxOnly) l = l.filter(e => e.tax);
@@ -111,11 +112,13 @@ function buildReport(o){
   const h2 = t => { need(44); y += 10; doc.text(M, y, t, {size:13, bold:true}); y += 16; };
   header();
   doc.text(M, y + 6, 'Bericht ' + r.label, {size:22, bold:true}); y += 26;
-  doc.text(M, y, reportFilterText(o), {size:9, color:PDF_C.muted, maxW:FW}); y += 22;
+  doc.text(M, y, (r.trip ? tripDates(r.trip) + ' · ' + tripDays(r.trip) + ' Tage · ' : '') + reportFilterText(o), {size:9, color:PDF_C.muted, maxW:FW}); y += 22;
 
   const s = sums(list), trans = list.filter(e => e.type === 'transfer');
   if (o.sec.sum) {
-    const bw = (FW - 3 * 8) / 4, box = [['Ausgaben', s.exp, PDF_C.fg], ['Einnahmen', s.inc, PDF_C.ok], ['Gespart', s.sav, s.sav ? PDF_C.sav : PDF_C.fg], ['Saldo', s.bal, s.bal < 0 ? PDF_C.bad : PDF_C.fg]];
+    const tb = r.trip && r.trip.budget, box = r.trip ? [['Ausgaben', s.exp, PDF_C.fg]].concat(tb ? [['Budget', tb, PDF_C.fg], [tb - s.exp >= 0 ? 'Noch übrig' : 'Drüber', Math.abs(tb - s.exp), tb - s.exp < 0 ? PDF_C.bad : PDF_C.ok]] : []).concat([['Pro Tag', Math.round(s.exp / tripDays(r.trip)), PDF_C.fg]])
+      : [['Ausgaben', s.exp, PDF_C.fg], ['Einnahmen', s.inc, PDF_C.ok], ['Gespart', s.sav, s.sav ? PDF_C.sav : PDF_C.fg], ['Saldo', s.bal, s.bal < 0 ? PDF_C.bad : PDF_C.fg]];
+    const bw = (FW - (box.length - 1) * 8) / box.length;
     box.forEach(([l, v, c], i) => { const x = M + i * (bw + 8); doc.rect(x, y, bw, 50, PDF_C.soft); doc.text(x + 10, y + 17, l, {size:8.5, color:PDF_C.muted}); doc.text(x + 10, y + 38, money(v), {size:14, bold:true, color:c, maxW:bw - 16}); });
     y += 64;
     const end = r.to < today() ? r.to : today(), days = Math.max(1, reportDays(r.from, end));
@@ -138,6 +141,21 @@ function buildReport(o){
     }
   }
   if (o.sec.budget && !o.person && !o.taxOnly) {
+    /* Reisen: im Reise-Bericht deren Budget, sonst die Reisen im Zeitraum mit ihren Gesamtkosten */
+    const tl = r.trip ? [r.trip] : (S.profile.trips || []).filter(t => t.from <= r.to && t.to >= r.from).sort((a, b) => a.from.localeCompare(b.from));
+    if (tl.length && !o.card && !o.cat) {
+      h2(r.trip ? 'Reise-Budget' : 'Reisen im Zeitraum');
+      const head = () => { doc.text(M, y, 'Reise', {size:8, bold:true, color:PDF_C.muted}); [[M + 300, 'Budget'], [M + 400, 'Ausgegeben']].forEach(([x, t]) => doc.text(x, y, t, {size:8, bold:true, color:PDF_C.muted, align:'right'})); doc.text(R, y, 'Differenz', {size:8, bold:true, color:PDF_C.muted, align:'right'}); y += 14; };
+      head();
+      for (const t of tl) { need(25, head); const v = tripSpent(t), b = t.budget || 0;
+        doc.text(M, y, t.name, {size:9.5, bold:true, maxW:180}); doc.text(M, y + 10, tripDates(t) + ' · zählt auf ' + (catById(tripCat(t) || '').name || '–'), {size:7.5, color:PDF_C.muted, maxW:230});
+        doc.text(M + 300, y, b ? money(b) : '–', {size:9.5, align:'right'}); doc.text(M + 400, y, money(v), {size:9.5, align:'right'});
+        if (b) doc.text(R, y, (b - v < 0 ? '– ' : '') + money(Math.abs(b - v)), {size:9.5, align:'right', color:b - v < 0 ? PDF_C.bad : PDF_C.fg});
+        y += 25; }
+      if (!r.trip) { doc.text(M, y - 4, 'Ausgaben einer Reise zählen im Budget unten auf deren Kategorie (z. B. Reisen), nicht auf Freizeit, Tanken usw.', {size:8, color:PDF_C.muted, maxW:FW}); y += 8; }
+    }
+  }
+  if (o.sec.budget && !o.person && !o.taxOnly && !r.trip) {
     const by = spentByCat(forBudget(list)), now = today(), span = reportDays(r.from, r.to);
     /* Budget über den Zeitraum: Monatsbudgets tageweise anteilig (volle Monate = volles Budget), Jahresbudgets anteilig nach Tagen; im Einzelmonat nur Monatsbudgets wie in der App */
     const fr = budgetShare(r.from, r.to, o.kind !== 'month');
@@ -181,7 +199,7 @@ function buildReport(o){
     if (!rows.length) { doc.text(M, y, 'Keine Einträge im Zeitraum.', {size:9, color:PDF_C.muted}); y += 14; }
     else head();
     for (const e of rows) {
-      const tr = e.type === 'transfer', sub = [isSplit(e) ? catShares(e).map(([c, v]) => catById(c).name + ' ' + money(v)).join(', ') : '', e.note, (e.persons || []).length ? personNames(e).join(', ') : '', e.tax ? 'Steuer: ' + (TAX[e.tax] || e.tax) : ''].filter(Boolean).join(' · ');
+      const tr = e.type === 'transfer', sub = [isSplit(e) ? catShares(e).map(([c, v]) => catById(c).name + ' ' + money(v)).join(', ') : '', e.tripId && !r.trip && tripById(e.tripId) ? 'Reise: ' + tripById(e.tripId).name : '', e.note, (e.persons || []).length ? personNames(e).join(', ') : '', e.tax ? 'Steuer: ' + (TAX[e.tax] || e.tax) : ''].filter(Boolean).join(' · ');
       const h = sub || e._full ? 25 : 16;
       need(h, head);
       doc.text(X.date, y, dmy(e.date), {size:8.5});
@@ -197,7 +215,7 @@ function buildReport(o){
   }
   const total = doc.pages.length;
   doc.pages.forEach((pg, i) => { doc.line(M, doc.H - 38, R, doc.H - 38, PDF_C.line, 0.5, pg); doc.text(M, doc.H - 26, 'Bericht ' + r.label, {size:8, color:PDF_C.muted, page:pg}); doc.text(R, doc.H - 26, 'Seite ' + (i + 1) + ' von ' + total, {size:8, color:PDF_C.muted, align:'right', page:pg}); });
-  const slug = o.kind === 'month' ? o.month : o.kind === 'year' ? String(o.year) : r.from + '_' + r.to;
+  const slug = o.kind === 'month' ? o.month : o.kind === 'year' ? String(o.year) : r.trip ? 'reise-' + r.from.slice(0, 7) : r.from + '_' + r.to;
   return {bytes:doc.build('Kassabuch Bericht ' + r.label), pages:total, name:'kassabuch-bericht-' + slug + '.pdf', count:list.length};
 }
 
@@ -207,14 +225,15 @@ function openReport(){
   if (!years.includes(S.month.slice(0, 4))) years.unshift(S.month.slice(0, 4));
   const groups = [...new Set(cats().filter(c => c.kind === 'expense').map(c => c.group).filter(Boolean))];
   const opt = (v, t) => '<option value="' + esc(v) + '">' + esc(t) + '</option>';
-  const ps = persons(), first = S.month + '-01';
+  const ps = persons(), first = S.month + '-01', trs = tripList();
   const chk = (id, label, on) => '<label class="note" style="display:flex;gap:10px;align-items:center;margin:0;color:var(--fg);font-size:15px"><input type="checkbox" switch id="' + id + '"' + (on ? ' checked' : '') + '> ' + label + '</label>';
   openSheet('Bericht als PDF',
     '<form id="rpForm" style="display:flex;flex-direction:column;gap:14px" novalidate>' +
-    '<div class="seg" role="radiogroup" aria-label="Zeitraum" style="display:grid;grid-template-columns:repeat(3,1fr)">' + [['month', 'Monat'], ['year', 'Jahr'], ['range', 'Von–bis']].map(([k, t], i) => '<input type="radio" name="rp-kind" id="rp-k-' + k + '" value="' + k + '"' + (i ? '' : ' checked') + '><label for="rp-k-' + k + '">' + t + '</label>').join('') + '</div>' +
+    '<div class="seg" role="radiogroup" aria-label="Zeitraum" style="display:grid;grid-template-columns:repeat(' + (trs.length ? 4 : 3) + ',1fr)">' + [['month', 'Monat'], ['year', 'Jahr'], ['range', 'Von–bis']].concat(trs.length ? [['trip', 'Reise']] : []).map(([k, t], i) => '<input type="radio" name="rp-kind" id="rp-k-' + k + '" value="' + k + '"' + (i ? '' : ' checked') + '><label for="rp-k-' + k + '">' + t + '</label>').join('') + '</div>' +
     '<label class="field" data-k="month"><span>Monat</span><input class="input" type="month" id="rp-month" value="' + esc(S.month) + '"></label>' +
     '<label class="field" data-k="year" hidden><span>Jahr</span><select class="input" id="rp-year">' + years.map(y => opt(y, y)).join('') + '</select></label>' +
     '<div class="formgrid" data-k="range" hidden><label class="field"><span>Von</span><input class="input" type="date" id="rp-from" value="' + first + '"></label><label class="field"><span>Bis</span><input class="input" type="date" id="rp-to" value="' + today() + '"></label></div>' +
+    (trs.length ? '<label class="field" data-k="trip" hidden><span>Reise</span><select class="input" id="rp-trip">' + trs.map(t => opt(t.id, t.name + ' · ' + tripDates(t))).join('') + '</select></label>' : '') +
     '<label class="field"><span>Karte</span><select class="input" id="rp-card">' + opt('', 'Alle Karten') + S.profile.cards.map(c => opt(c.id, c.name)).join('') + '</select></label>' +
     '<label class="field"><span>Kategorie</span><select class="input" id="rp-cat">' + opt('', 'Alle Kategorien') + (groups.length ? '<optgroup label="Gruppen">' + groups.map(g => opt('g:' + g, g)).join('') + '</optgroup>' : '') + '<optgroup label="Kategorien">' + cats().map(c => opt(c.id, c.name)).join('') + '</optgroup></select></label>' +
     (ps.length ? '<label class="field"><span>Person</span><select class="input" id="rp-pers">' + opt('', 'Alle Personen') + ps.map(p => opt(p.id, p.name + ' (Anteil)')).join('') + opt('__none', 'Ohne Person') + '</select></label>' : '') +
@@ -230,7 +249,7 @@ function openReport(){
       const v = id => { const el = $('#' + id, root); return el ? el.value : ''; }, on = id => { const el = $('#' + id, root); return !!(el && el.checked); };
       $('#rpForm', root).addEventListener('submit', ev => {
         ev.preventDefault();
-        const o = {kind:kind(), month:v('rp-month') || S.month, year:v('rp-year'), from:v('rp-from'), to:v('rp-to'), card:v('rp-card'), cat:v('rp-cat'), person:v('rp-pers'), taxOnly:on('rp-tax'),
+        const o = {kind:kind(), trip:v('rp-trip'), month:v('rp-month') || S.month, year:v('rp-year'), from:v('rp-from'), to:v('rp-to'), card:v('rp-card'), cat:v('rp-cat'), person:v('rp-pers'), taxOnly:on('rp-tax'),
           sec:{sum:on('rp-sum'), cats:on('rp-cats'), budget:on('rp-budget'), pers:on('rp-ps'), list:on('rp-list'), transfers:on('rp-tr')}};
         const err = $('#rp-err', root);
         if (o.kind === 'range' && (!validISO(o.from) || !validISO(o.to))) { err.hidden = false; err.textContent = 'Bitte beide Daten wählen.'; return; }

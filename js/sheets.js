@@ -133,7 +133,8 @@ function mountEntryForm(root, draft, opts){
     const f = $('#f-trip-f', root); if (!f) return;
     const t = typeVal(), on = tripsOn($('#f-date', root).value || today());
     if (tripAuto) tripSel = t === 'expense' && on.length ? on[0].id : '';
-    const cur = tripById(tripSel), list = on.slice(); if (cur && !list.includes(cur)) list.push(cur);
+    const d0 = $('#f-date', root).value || today(), soon = (S.profile.trips || []).filter(x => x.from > d0 && dayDiff(x.from, d0) <= 365).sort((a, b) => a.from.localeCompare(b.from)).slice(0, 3);   // kommende Reisen: Hotel oder Flug im Voraus
+    const cur = tripById(tripSel), list = on.concat(soon.filter(x => !on.includes(x))); if (cur && !list.includes(cur)) list.push(cur);
     f.hidden = t === 'transfer' || !list.length;
     const chip = (id, name) => '<button type="button" class="qchip" data-trip="' + esc(id) + '" aria-pressed="' + (tripSel === id) + '">' + esc(name) + '</button>';
     $('#f-tripchips', root).innerHTML = list.map(x => chip(x.id, '✈ ' + x.name)).join('') + chip('', 'Keine');
@@ -277,7 +278,8 @@ function mountEntryForm(root, draft, opts){
     else { delete e.toCardId; e.catId = $('#f-cat', root).value; e.merchant = $('#f-merchant', root).value.trim(); }
     if (type !== 'transfer' && persons().length) { const ps = [...root.querySelectorAll('#f-perschips [aria-pressed="true"]')].map(b => b.dataset.pers); if (ps.length) e.persons = ps; else delete e.persons; }
     if (type === 'transfer') delete e.persons;
-    if (type !== 'transfer' && tripById(tripSel)) e.tripId = tripSel; else delete e.tripId;
+    if (type !== 'transfer' && tripById(tripSel)) { e.tripId = tripSel; delete e.tripCheck; if (e.tripSkip === tripSel) delete e.tripSkip; }
+    else { const skip = draft.tripId || (tripsOn(date)[0] || {}).id; delete e.tripId; delete e.tripCheck; if (skip && type !== 'transfer') e.tripSkip = skip; }
     applySplit(e, split.size ? [{catId:e.catId, amount:e.amount - [...split.values()].reduce((a, v) => a + v, 0)}].concat([...split].map(([catId, amount]) => ({catId, amount}))).sort((a, b) => b.amount - a.amount) : null);
     if (!e.splits && e.items) e.items = e.items.map(it => { const o = Object.assign({}, it); delete o.c; return o; });   // ohne Aufteilung gilt allein die Kategorie der Buchung
     if (type !== 'transfer') { const tx = $('#f-tax', root), wa = $('#f-warr', root); if (tx) { if (tx.value) e.tax = tx.value; else delete e.tax; } if (wa) { if (wa.value) e.warrantyUntil = wa.value; else delete e.warrantyUntil; } }

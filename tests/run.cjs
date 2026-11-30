@@ -780,15 +780,21 @@ async function addEntry({amount, merchant, cat, card}){
     await page.fill('#t-name', 'Kroatien'); await page.fill('#t-from', d); await page.fill('#t-to', plus(5)); await page.fill('#t-budget', '1500');
     ok(await page.$eval('#t-cat', s => s.value) === 'reisen', 'Standard soll Reisen sein');
     await page.click('#tForm button[type=submit]'); await page.waitForTimeout(400);
+    /* beim Öffnen automatisch zugeordnet, zu prüfen; ohne Dauerauftrag und Sparen */
     const cand = await page.$$eval('[data-tc]', l => l.map(c => c.dataset.tc).sort().join());
-    ok(cand === 'r1,r2', 'Vorschläge ohne Dauerauftrag/Sparen: ' + cand);
-    await page.uncheck('[data-tc="r2"]'); await page.click('#tr-assign'); await page.waitForTimeout(500);
-    let r = await page.evaluate(() => { const l = entriesIn(S.month), b = spentByCat(forBudget(l)), st = spentByCat(l); return {trip:S.entries.get('r1').tripId || '', r2:S.entries.get('r2').tripId || '', fzB:b.freizeit || 0, reB:b.reisen || 0, fzStat:st.freizeit || 0}; });
-    ok(r.trip && !r.r2 && r.fzB === 0 && r.reB === 6000 && r.fzStat === 6000, 'Zuordnung/Budget: ' + JSON.stringify(r));
-    ok(/Konoba Bura/.test(await page.innerText('#sheet')), 'Buchung fehlt in der Reise');
+    ok(cand === 'r1,r2', 'Prüfliste: ' + cand);
+    ok(await page.evaluate(() => S.entries.get('r2').tripCheck === true && !!S.entries.get('r2').tripId), 'nicht automatisch zugeordnet');
+    await page.uncheck('[data-tc="r2"]'); await page.click('#tr-assign'); await page.waitForTimeout(600);
+    let r = await page.evaluate(() => { const l = entriesIn(S.month), b = spentByCat(forBudget(l)), st = spentByCat(l), e1 = S.entries.get('r1'), e2 = S.entries.get('r2'); return {trip:e1.tripId || '', chk:!!e1.tripCheck, r2:e2.tripId || '', skip:e2.tripSkip || '', fzB:b.freizeit || 0, reB:b.reisen || 0, fzStat:st.freizeit || 0}; });
+    ok(r.trip && !r.chk && !r.r2 && r.skip === r.trip && r.fzB === 0 && r.reB === 6000 && r.fzStat === 6000, 'Prüfung/Budget: ' + JSON.stringify(r));
+    ok(/Konoba Bura/.test(await page.innerText('#sheet')) && !(await page.$('[data-tc]')), 'nach Prüfung');
     await closeSheet(); await go('budgets');
     const row = (await page.innerText('[data-act="trip"]')).replace(/\s+/g, ' ');
-    ok(/Kroatien/.test(row) && /60,00 von €\s?1\.500/.test(row) && /1 zuordnen/.test(row), 'Reise-Zeile: ' + row);
+    ok(/Kroatien/.test(row) && /60,00 von €\s?1\.500/.test(row) && /läuft/.test(row), 'Reise-Zeile: ' + row);
+    await page.click('[data-act="trip"]'); await page.waitForTimeout(400); ok(!(await page.$('[data-tc]')), 'Herausgenommenes kam wieder'); await closeSheet();
+    /* Bank-Import: Buchung im Zeitraum wird markiert zugeordnet */
+    const tg = await page.evaluate(d => { const l = tripTag([{id:'x1', type:'expense', amount:100, catId:'freizeit', date:d}, {id:'x2', type:'expense', amount:100, catId:'ruecklage', date:d}, {id:'x3', type:'expense', amount:100, catId:'freizeit', date:'2001-01-01'}]); return l.map(e => (e.tripId ? 'T' : '-') + (e.tripCheck ? 'C' : '')).join(); }, d);
+    ok(tg === 'TC,-,-', 'tripTag: ' + tg);
     /* neuer Eintrag im Zeitraum: automatisch der Reise zugeordnet, „Keine“ hebt es auf */
     await page.click('.tabbar [data-act="add"]'); await page.waitForTimeout(300);
     ok(!(await page.$('#f-trip-f[hidden]')), 'Reise-Feld fehlt');
@@ -806,10 +812,18 @@ async function addEntry({amount, merchant, cat, card}){
     /* Backup-Prüfung */
     const bk = await page.evaluate(() => { const p = clean(S.profile); p.trips.push({id:'bad', name:'X', from:'2026-05-10', to:'2026-05-01'}, {id:'ok2', name:'Y', from:'2026-01-01', to:'2026-01-02', budget:-5}); const q = cleanBackupProfile(p); return q.trips.map(t => t.name + ':' + t.budget).join(); });
     ok(bk === 'Kroatien:150000,Y:null', 'Backup: ' + bk);
+    /* PDF: Reise als Zeitraum, mit Reise-Budget */
+    await go('statistik'); await page.click('[data-act="report"]'); await page.waitForTimeout(300); await page.click('label[for="rp-k-trip"]');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#rpForm button[type=submit]')]);
+    const pf = path.join(require('os').tmpdir(), 'kb-trip.pdf'); await dl.saveAs(pf); const txt = fs.readFileSync(pf).toString('latin1');
+    ok(txt.includes('Bericht Reise Kroatien') && txt.includes('Reise-Budget') && txt.includes('Konoba Bura') && txt.includes('Tankstelle Split') && !txt.includes('Markt daheim'), 'Reise-PDF');
+    await closeSheet();
+    const mp = await page.evaluate(() => { const r = buildReport({kind:'month', month:S.month, sec:{sum:1, cats:1, budget:1, list:1}}); return r.pages; });
+    ok(mp >= 1, 'Monats-PDF');
     /* Löschen: Reise weg, Buchungen bleiben ohne Zuordnung */
     await go('budgets'); await page.click('[data-act="trip"]'); await page.waitForTimeout(300); await page.click('#tr-edit'); await page.waitForTimeout(300);
     await page.click('#t-del'); await page.click('#t-del'); await page.waitForTimeout(500);
-    r = await page.evaluate(() => ({n:(S.profile.trips || []).length, left:allEntries().filter(e => e.tripId).length, all:allEntries().length}));
+    r = await page.evaluate(() => ({n:(S.profile.trips || []).length, left:allEntries().filter(e => e.tripId || e.tripSkip || e.tripCheck).length, all:allEntries().length}));
     ok(r.n === 0 && r.left === 0 && r.all === 6, 'Löschen: ' + JSON.stringify(r));
   });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {

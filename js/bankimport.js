@@ -209,7 +209,7 @@ function renderBankReview(rows, skipped, failed){
         }
         const keys = Object.keys(pr.merchantAlias); if (keys.length > 600) for (const k of keys.slice(0, keys.length - 600)) delete pr.merchantAlias[k];
         await saveProfile(pr);
-        try { await putEntries([...out.values()]); closeSheet(); toast(out.size + ' Buchung' + (out.size === 1 ? '' : 'en') + ' übernommen'); } catch (x) { err.hidden = false; err.textContent = writeErr(x); }
+        try { await putEntries(tripTag([...out.values()])); closeSheet(); toast(out.size + ' Buchung' + (out.size === 1 ? '' : 'en') + ' übernommen'); } catch (x) { err.hidden = false; err.textContent = writeErr(x); }
       };
       return () => root.removeEventListener('change', onChange);
     });

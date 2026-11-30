@@ -511,7 +511,7 @@ function renderInbox(items, skipped, bad){
         // abgewählte Zahlungen trotzdem als erledigt merken, damit sie nicht wiederkommen
         const skippedKeys = items.filter(it => !it.use).map(it => it.key);
         if (skippedKeys.length) { const q = clean(S.profile); q.ignoredImports = (q.ignoredImports || []).concat(skippedKeys).slice(-500); await saveProfile(q); }
-        try { await putEntries(list); closeSheet(); toast(list.length + ' Zahlung' + (list.length === 1 ? '' : 'en') + ' übernommen'); } catch (x) { err.hidden = false; err.textContent = writeErr(x); }
+        try { await putEntries(tripTag(list)); closeSheet(); toast(list.length + ' Zahlung' + (list.length === 1 ? '' : 'en') + ' übernommen'); } catch (x) { err.hidden = false; err.textContent = writeErr(x); }
       };
     });
 }

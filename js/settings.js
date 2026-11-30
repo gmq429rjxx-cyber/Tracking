@@ -156,7 +156,7 @@ async function exportData(kind, opt){
     return;
   }
   const q = csvCell;
-  const rows = [['ID','Datum','Typ','Betrag','Kategorie','Karte','Händler','Notiz','Personen','Aufteilung']].concat(list.map(e => [txId(e), e.date, isWithdrawal(e) ? 'Entnahme' : isRefund(e) ? 'Erstattung' : e.type === 'income' ? 'Einnahme' : e.type === 'transfer' ? 'Umbuchung' : 'Ausgabe', (e.amount / 100).toFixed(2).replace('.', ','), e.type === 'transfer' ? '' : catById(e.catId).name, ((cardById(e.cardId) || {}).name || '') + (e.type === 'transfer' ? ' → ' + ((cardById(e.toCardId) || {}).name || '') : ''), e.merchant || '', e.note || '', personNames(e).join(', '), isSplit(e) ? catShares(e).map(([c, v]) => catById(c).name + ' ' + (v / 100).toFixed(2).replace('.', ',')).join('; ') : '']));
+  const rows = [['ID','Datum','Typ','Betrag','Kategorie','Karte','Händler','Notiz','Personen','Aufteilung','Reise']].concat(list.map(e => [txId(e), e.date, isWithdrawal(e) ? 'Entnahme' : isRefund(e) ? 'Erstattung' : e.type === 'income' ? 'Einnahme' : e.type === 'transfer' ? 'Umbuchung' : 'Ausgabe', (e.amount / 100).toFixed(2).replace('.', ','), e.type === 'transfer' ? '' : catById(e.catId).name, ((cardById(e.cardId) || {}).name || '') + (e.type === 'transfer' ? ' → ' + ((cardById(e.toCardId) || {}).name || '') : ''), e.merchant || '', e.note || '', personNames(e).join(', '), isSplit(e) ? catShares(e).map(([c, v]) => catById(c).name + ' ' + (v / 100).toFixed(2).replace('.', ',')).join('; ') : '', (tripById(e.tripId) || {}).name || '']));
   await deliverFile('kassabuch-' + stamp + '.csv', '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
 }
 /* gibt es schon Budgets? Dann gilt ein neuer Plan erst ab einem Monat */
@@ -253,8 +253,9 @@ const strList = v => Array.isArray(v) ? v.filter(isStr) : [];
 function cleanBackupEntry(e){
   if (!e || typeof e !== 'object' || !isStr(e.id) || !e.id || e.id.length > 200 || !validISO(e.date) || typeof e.amount !== 'number' || !Number.isFinite(e.amount) || !['expense', 'income', 'transfer'].includes(e.type)) return null;
   const o = clean(e); o.amount = Math.round(o.amount);
-  for (const k of ['merchant', 'merchantRaw', 'note', 'catId', 'cardId', 'toCardId', 'recurringId', 'tripId', 'receiptNo', 'receiptHash', 'importKey', 'source', 'currency']) if (o[k] != null && !isStr(o[k])) delete o[k];
+  for (const k of ['merchant', 'merchantRaw', 'note', 'catId', 'cardId', 'toCardId', 'recurringId', 'tripId', 'tripSkip', 'receiptNo', 'receiptHash', 'importKey', 'source', 'currency']) if (o[k] != null && !isStr(o[k])) delete o[k];
   if (o.tax != null && !(isStr(o.tax) && hasOwn(TAX, o.tax))) delete o.tax;
+  if (o.tripCheck != null && o.tripCheck !== true) delete o.tripCheck;
   for (const k of ['warrantyUntil', 'dueDate']) if (o[k] != null && o[k] !== '' && !validISO(o[k])) delete o[k];
   for (const k of ['persons', 'bankKeys']) if (o[k] != null) o[k] = strList(o[k]);
   if (o.items != null) o.items = (Array.isArray(o.items) ? o.items : []).filter(i => i && typeof i === 'object' && isStr(i.n) && Number.isFinite(i.t)).map(i => { if (i.raw != null && !isStr(i.raw)) delete i.raw; if (i.g != null && !isStr(i.g)) delete i.g; if (i.q != null && !(Number.isFinite(i.q) && i.q > 0)) i.q = 1; if (i.k != null && !['item', 'discount', 'deposit'].includes(i.k)) delete i.k; if (i.c != null && !isStr(i.c)) delete i.c; return i; });
