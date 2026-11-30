@@ -771,7 +771,7 @@ async function addEntry({amount, merchant, cat, card}){
     r = await st(); ok(r.cur === 30000 && r.prev === 25000 && r.next === 50000 && r.mirror === 50000, 'Plan ab nächstem Monat: ' + JSON.stringify(r));
   });
   await test('Reisen: Urlaub anlegen, Buchungen zuordnen, zählt aufs Reisen-Budget statt Freizeit, neue Einträge automatisch, Löschen', async () => {
-    const clickTrip = async step => { try { await page.click('[data-act="trip"]', {timeout:4000}); } catch (x) {
+    const clickTrip = async step => { try { await page.$eval('[data-act="trip"]', el => el.scrollIntoView({block:'center', behavior:'instant'})); await page.waitForTimeout(150); await page.click('[data-act="trip"]', {timeout:4000}); } catch (x) {
       const info = await page.evaluate(() => { const el = document.querySelector('[data-act="trip"]'), r = el.getBoundingClientRect(), sh = document.getElementById('sheet'), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
         return {top:Math.round(r.top), h:Math.round(r.height), vh:innerHeight, sy:scrollY, sheet:sh && !sh.hidden, bodyOv:getComputedStyle(document.body).overflow, htmlOv:getComputedStyle(document.documentElement).overflow, at:at ? at.tagName + '.' + at.className : null}; });
       throw new Error('Klick Reise (' + step + '): ' + JSON.stringify(info)); } };
