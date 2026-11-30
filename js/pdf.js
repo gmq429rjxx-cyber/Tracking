@@ -103,6 +103,8 @@ function reportFilterText(o){
   if (o.taxOnly) g.push('Nur Steuerbelege');
   return g.length ? g.join(' · ') : 'Alle Karten, Kategorien und Personen';
 }
+/* Tage für „pro Tag“: bis heute, höchstens bis zum Ende; bei einer Reise deren Zeitraum */
+function repDays(r){ const f = r.trip ? r.trip.from : r.from, t = r.trip ? r.trip.to : r.to; return Math.max(1, reportDays(f, t < today() ? t : today())); }
 function buildReport(o){
   const r = reportRange(o), list = reportEntries(o, r);
   const doc = new PdfDoc(), M = 42, R = doc.W - M, FW = R - M, BOTTOM = doc.H - 54;
@@ -116,12 +118,12 @@ function buildReport(o){
 
   const s = sums(list), trans = list.filter(e => e.type === 'transfer');
   if (o.sec.sum) {
-    const tb = r.trip && r.trip.budget, box = r.trip ? [['Ausgaben', s.exp, PDF_C.fg]].concat(tb ? [['Budget', tb, PDF_C.fg], [tb - s.exp >= 0 ? 'Noch übrig' : 'Drüber', Math.abs(tb - s.exp), tb - s.exp < 0 ? PDF_C.bad : PDF_C.ok]] : []).concat([['Pro Tag', Math.round(s.exp / tripDays(r.trip)), PDF_C.fg]])
+    const tb = r.trip && r.trip.budget, box = r.trip ? [['Ausgaben', s.exp, PDF_C.fg]].concat(tb ? [['Budget', tb, PDF_C.fg], [tb - s.exp >= 0 ? 'Noch übrig' : 'Drüber', Math.abs(tb - s.exp), tb - s.exp < 0 ? PDF_C.bad : PDF_C.ok]] : []).concat([['Pro Tag', Math.round(s.exp / repDays(r)), PDF_C.fg]])
       : [['Ausgaben', s.exp, PDF_C.fg], ['Einnahmen', s.inc, PDF_C.ok], ['Gespart', s.sav, s.sav ? PDF_C.sav : PDF_C.fg], ['Saldo', s.bal, s.bal < 0 ? PDF_C.bad : PDF_C.fg]];
     const bw = (FW - (box.length - 1) * 8) / box.length;
     box.forEach(([l, v, c], i) => { const x = M + i * (bw + 8); doc.rect(x, y, bw, 50, PDF_C.soft); doc.text(x + 10, y + 17, l, {size:8.5, color:PDF_C.muted}); doc.text(x + 10, y + 38, money(v), {size:14, bold:true, color:c, maxW:bw - 16}); });
     y += 64;
-    const end = r.to < today() ? r.to : today(), days = Math.max(1, reportDays(r.from, end));
+    const days = repDays(r);
     const n = list.filter(e => e.type !== 'transfer').length;
     doc.text(M, y, 'Ø ' + money(Math.round(s.exp / days)) + ' pro Tag' + (s.inc ? ' · Sparquote ' + Math.round((s.inc - s.exp) / s.inc * 100) + ' %' : '') + ' · ' + n + (n === 1 ? ' Eintrag' : ' Einträge') + (trans.length ? ' · ' + trans.length + ' Umbuchungen' : ''), {size:9, color:PDF_C.muted, maxW:FW});
     y += 10;
