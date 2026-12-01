@@ -552,6 +552,25 @@ async function addEntry({amount, merchant, cat, card}){
     await go('eintraege'); ok(/Erstattung Shopping/.test(await page.innerText('#eList [data-id="r2"].row')), 'Liste zeigt die Erstattung nicht');
     await go('uebersicht'); const ov = (await page.innerText('#view .brow[data-cat="shopping"]')).replace(/\s+/g, ' '); ok(/35/.test(ov), 'Budget Shopping: ' + ov);
   });
+  await test('Bank-Import: Trade-Republic-Zinsabrechnung wird Einnahme nach Steuern, Brutto und KESt in der Notiz', async () => {
+    await fresh();
+    await seed(`(p, es) => { p.cards.push({id:'trk', name:'Trade Republic', ibanLast4:'4321'}); }`);
+    const pdf = (() => { const t = [[20, 200, 'TRADE REPUBLIC BANK GMBH, BRANCH AUSTRIA'], [20, 185, 'ABRECHNUNG ZINSEN'], [20, 175, 'zum 30.11.2026'], [20, 160, '2,50%'], [200, 160, '01.11.2026 - 30.11.2026'],
+        [20, 145, 'Besteuerungsgrundlage'], [400, 145, '2,53 EUR'], [20, 135, 'Zinssteuer'], [400, 135, '-0,63 EUR'], [20, 120, 'IBAN'], [250, 120, 'BUCHUNGSDATUM'], [380, 120, 'GUTSCHRIFT NACH STEUERN'],
+        [20, 105, 'AT00 0000 0000 0000 4321'], [250, 105, '01.12.2026'], [380, 105, '1,90 EUR']];
+      const txt = t.map(([x, y, s]) => 'BT /F1 10 Tf ' + x + ' ' + y + ' Td (' + s + ') Tj ET').join('\n');
+      const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 520 220] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', '<< /Length ' + txt.length + ' >>\nstream\n' + txt + '\nendstream', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+      let out = '%PDF-1.4\n', offs = []; objs.forEach((o, i) => { offs.push(out.length); out += (i + 1) + ' 0 obj\n' + o + '\nendobj\n'; });
+      const x = out.length; out += 'xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + offs.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('') + 'trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + x + '\n%%EOF';
+      return Buffer.from(out, 'latin1'); })();
+    await page.setInputFiles('#bankInput', {name:'interest-payout-00000000-0000-0000-0000-00000000abcd.pdf', mimeType:'application/pdf', buffer:pdf});
+    for (let i = 0; i < 30 && !(await page.$('#bk-go')); i++) await page.waitForTimeout(400);
+    const t = (await page.innerText('#sheetBody')).replace(/\s+/g, ' ');
+    ok(/\+ €\s?1,90/.test(t) && (await page.inputValue('#bk-n-0')) === 'Trade Republic Zinsen' && (await page.inputValue('#bk-cat-0')) === 'einnahmen', 'Vorschau: ' + t.slice(0, 240));
+    await page.click('#bk-go'); await page.waitForTimeout(500);
+    const e = (await page.evaluate(DUMP)).entries[0];
+    ok(e && e.type === 'income' && e.amount === 190 && e.date === '2026-12-01' && e.cardId === 'trk' && e.catId === 'einnahmen' && e.merchant === 'Trade Republic Zinsen' && e.note === 'Zinsen 11/2026 · 2,50 % · brutto 2,53 € · KESt 0,63 €', 'Eintrag: ' + JSON.stringify(e));
+  });
   await test('Bank-Import: Revolut-Erstattung übernimmt die Kategorie der früheren Käufe', async () => {
     await fresh();
     await seed(`(p, es) => { p.cards.push({id:'rv', name:'Revolut', last4:'1111'}); es.put({id:'k1', type:'expense', amount:5000, catId:'shopping', date:'2026-11-01', merchant:'Testshop', cardId:'rv'}); }`);

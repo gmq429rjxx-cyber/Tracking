@@ -23,6 +23,8 @@ const OWN_BANKS = [['revolut', /revolut/i], ['tr', /trade\s*republic/i]];
 /* Kartenzahlung an eine eigene Bank (Aufladung) -> Karte dieser Bank */
 /* eigene Bank im Buchungstext (Aufladung, Lastschrift des Brokers …) → deren Karte/Konto */
 function ownBankTarget(p){ const t = (p.merchantRaw || '') + ' ' + (p.merchant || ''); for (const [b, rx] of OWN_BANKS) if (b !== p.bank && rx.test(t)) return bankCard(b); return ''; }
+/* Zinsen: eigene Einnahmen-Kategorie mit „Zins“ im Namen, sonst Sonstige Einnahmen */
+function interestCat(){ const inc = cats().filter(c => c.kind === 'income' && !c.saving); const c = inc.find(x => /zins/i.test(x.name)) || inc.find(x => x.id === 'einnahmen') || inc.find(x => /sonstig/i.test(x.name)); return c ? c.id : ''; }
 function topupTarget(p){ return p.kind === 'card' && p.type === 'expense' ? ownBankTarget(p) : ''; }
 function sourceCard(p){
   const mk = p.bank + ':' + (p.cardLast4 || p.cardCode || '-') + ':' + (p.ibanLast4 || '-');
@@ -88,7 +90,7 @@ async function onBankFiles(files){
     const al = S.profile.merchantAlias[aliasKey(p.merchantRaw || p.merchant)];
     const name = al ? al.name : p.merchant;
     const hist = al || (p.type === 'income' && !p.refund) ? null : guessFromHistory(name);   // Erstattung: Kategorie der früheren Käufe
-    const row = {p, key, mk:sc.mk, cardId:sc.id, cc, ccGuess:!!guess, name, catId:al ? al.catId : (hist ? hist.catId : ''), use:true, action:'new'};
+    const row = {p, key, mk:sc.mk, cardId:sc.id, cc, ccGuess:!!guess, name, catId:al ? al.catId : (hist ? hist.catId : p.kind === 'interest' ? interestCat() : ''), use:true, action:'new'};
     rows.push(row);
   }
   renderBankReview(rows, skipped, failed);
@@ -200,7 +202,7 @@ function renderBankReview(rows, skipped, failed){
           if (r.action === 'update') { const e = clean(out.get(r.target.id) || r.target); e.amount = p.amount; e.pending = !!p.pending; if (p.fx) e.fx = p.fx; put(e); continue; }
           if (r.action === 'merge') { const e = clean(out.get(r.target.id) || r.target); e.bankKeys = (e.bankKeys || []).concat(r.key); if (r.type === 'transfer' && e.type !== 'transfer') { e.note = e.note || e.merchant || ''; Object.assign(e, {type:'transfer', cardId:r.from, toCardId:r.to, catId:'', merchant:''}); } if (!e.cardId && r.type !== 'transfer') e.cardId = r.cardId; e.pending = !!p.pending; if (p.fx) e.fx = p.fx; if (p.time) e.time = p.time; put(e); continue; }
           if (r.action === 'pair') { const base = out.get(r.pairOf.newId); if (base) { base.bankKeys.push(r.key); if (!p.pending) base.pending = false; } continue; }
-          const e = {id:newId() + Math.random().toString(36).slice(2, 5), type:r.type, amount:p.amount, date:p.date, cardId:r.type === 'transfer' ? r.from : r.cardId, merchant:r.type === 'transfer' ? '' : shortMerchant(r.name), note:r.type === 'transfer' ? (p.reference || '') : '', catId:r.type === 'transfer' ? '' : r.catId,
+          const e = {id:newId() + Math.random().toString(36).slice(2, 5), type:r.type, amount:p.amount, date:p.date, cardId:r.type === 'transfer' ? r.from : r.cardId, merchant:r.type === 'transfer' ? '' : shortMerchant(r.name), note:r.type === 'transfer' ? (p.reference || '') : (p.note || ''), catId:r.type === 'transfer' ? '' : r.catId,
             source:'bank', bank:p.bank, bankKeys:[r.key], importKey:r.key, pending:!!p.pending, createdAt:now};
           if (r.type === 'transfer') e.toCardId = r.to; else e.persons = personsFor(e.merchant);
           if (p.fx) e.fx = p.fx; if (p.time) e.time = p.time;

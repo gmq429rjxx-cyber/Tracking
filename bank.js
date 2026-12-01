@@ -93,7 +93,7 @@ export function parseBank(lines, fileName){
     /* Raiffeisen-Buchungsbeleg zuerst: im Buchungstext kann eine andere Bank stehen (z. B. Lastschrift von Trade Republic) */
     if (/^Bank \| Raiffeisen/im.test(text) && /^Buchungsdatum \|/m.test(text)) return raiffeisen(lines, fileName);
     if (/Revolut Bank UAB/i.test(text)) return /Karteneinzahlungsbeleg/.test(text) ? revolutTopup(lines) : /Überweisungsbestätigung/.test(text) ? revolutTransfer(lines) : revolut(lines);
-    if (/TRADE REPUBLIC/i.test(text)) return /ÜBERWEISUNGSBESTÄTIGUNG/.test(text) ? trTransfer(lines, text, fileName) : tradeRepublic(lines, text, fileName);
+    if (/TRADE REPUBLIC/i.test(text)) return /ÜBERWEISUNGSBESTÄTIGUNG/.test(text) ? trTransfer(lines, text, fileName) : /^ABRECHNUNG ZINSEN/m.test(text) ? trInterest(lines, text, fileName) : tradeRepublic(lines, text, fileName);
     if (/Raiffeisen/i.test(text) && /Buchungstext/.test(text)) return raiffeisen(lines, fileName);
   } catch (e) { return {ok:false, error:'Lesefehler: ' + (e && e.message || e)}; }
   return {ok:false, error:'Bank oder Format nicht erkannt'};
@@ -159,6 +159,21 @@ function raiffeisen(lines, fileName){
     time:timePart ? timePart.split(/\s+/)[1] : null, kind:isTransfer ? 'transfer' : 'card', counterpartyIbanLast4:cpIban, reference:isTransfer && nice ? nice : ''};
 }
 
+/* Monatliche Zinsabrechnung: gebucht wird die Gutschrift nach Steuern, Brutto und KESt stehen in der Notiz */
+function trInterest(lines, text, fileName){
+  const hi = after(lines, /^IBAN \| BUCHUNGSDATUM \| GUTSCHRIFT/);
+  if (hi < 0) return {ok:false, error:'Trade Republic: Zinsabrechnung nicht lesbar'};
+  const parts = (lines[hi + 1] || '').split(' | '), date = dmy(parts[1]), amt = amountOf(parts[2]);
+  if (!date || amt == null) return {ok:false, error:'Trade Republic: Datum oder Betrag fehlt'};
+  const num = s => { const v = amountOf(s); return v == null ? null : Math.abs(v); };
+  const gross = num(val(lines, 'Besteuerungsgrundlage')), tax = num(val(lines, 'Zinssteuer') || val(lines, 'Kapitalertragsteuer'));
+  const rate = (text.match(/^([\d,]+)\s*%/m) || [])[1], per = (text.match(/zum \d{2}\.(\d{2})\.(\d{4})/) || []);
+  const eur = c => (c / 100).toFixed(2).replace('.', ',') + ' €';
+  const note = ['Zinsen' + (per[1] ? ' ' + per[1] + '/' + per[2] : ''), rate ? rate + ' %' : '', gross != null ? 'brutto ' + eur(gross) : '', tax != null ? 'KESt ' + eur(tax) : ''].filter(Boolean).join(' · ');
+  const um = String(fileName || '').match(/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i);
+  return {ok:true, bank:'tr', bankName:'Trade Republic', id:um ? um[1] : hash('zinsen' + date + amt), date, amount:Math.abs(amt), type:'income',
+    merchant:'Trade Republic Zinsen', merchantRaw:'Trade Republic Zinsen', note, cardLast4:'', cardCode:'', ibanLast4:ibanIn(parts[0] || '') || ibanLast4(lines), pending:false, kind:'interest'};
+}
 function trTransfer(lines, text, fileName){
   const hi = after(lines, /^BETRAG \| STATUS/);
   if (hi < 0) return {ok:false, error:'Trade Republic: Überweisung nicht lesbar'};
