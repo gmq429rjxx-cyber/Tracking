@@ -849,6 +849,25 @@ async function addEntry({amount, merchant, cat, card}){
     r = await page.evaluate(() => ({n:(S.profile.trips || []).length, left:allEntries().filter(e => e.tripId || e.tripSkip || e.tripCheck).length, all:allEntries().length}));
     ok(r.n === 0 && r.left === 0 && r.all === 6, 'Löschen: ' + JSON.stringify(r));
   });
+  await test('Kalender zeigt geplante Abbuchungen an künftigen Tagen, Fixkosten mit Abo-Kopfzeile', async () => {
+    await fresh();
+    const d = today(), R = (id, type, amount, catId, merchant, day) => `{id:'${id}', type:'${type}', amount:${amount}, catId:'${catId}', cardId:'', toCardId:null, merchant:'${merchant}', note:'', freq:'monthly', day:${day}, startDate:'${d}', lastBooked:'${d}', endDate:null, active:true}`;
+    await seed(`(p, es) => { p.recurring.push(${R('ra', 'expense', 1399, 'abos', 'Streamingdienst', 15)}, ${R('rb', 'expense', 80000, 'wohnen', 'Miete', 3)}, ${R('rc', 'income', 300000, 'gehalt', 'Gehalt', 15)}, ${R('rd', 'expense', 999, 'abos', 'Musikdienst', 20)}); }`);
+    await go('eintraege'); await page.click('#eMode [data-mode="cal"]'); await page.waitForTimeout(200);
+    await page.click('[data-act="month"][data-d="1"]'); await page.waitForTimeout(300);
+    const nm = await page.evaluate(() => S.month);
+    const cell = async dd => (await page.innerText('[data-day="' + nm + '-' + dd + '"]')).replace(/\s+/g, ' ');
+    ok(/−14/.test(await cell('15')) && /−800/.test(await cell('03')) && /−10/.test(await cell('20')), 'Zellen: ' + await cell('15') + ' / ' + await cell('03'));
+    const note = (await page.innerText('#eCal')).replace(/\s+/g, ' ');
+    ok(/Noch geplant in diesem Monat: €\s?823,98 in 3 Abbuchungen/.test(note), 'Hinweis: ' + note.slice(-200));
+    await page.click('[data-day="' + nm + '-15"]'); await page.waitForTimeout(250);
+    const pl = (await page.innerText('#eCal')).replace(/\s+/g, ' ');
+    ok(/Geplant am/.test(pl) && /Streamingdienst/.test(pl) && /Gehalt/.test(pl) && !/Miete/.test(pl.split('Geplant am')[1]), 'Tag: ' + pl.slice(-260));
+    ok(/Noch nichts gebucht/.test(await page.innerText('#eList')), 'Leere Liste');
+    await go('fixkosten');
+    const ab = (await page.innerText('.abohead')).replace(/\s+/g, ' ');
+    ok(/2 aktiv/.test(ab) && /Pro Monat €\s?23,98/.test(ab) && /Pro Jahr €\s?288/.test(ab) && /Nächste Abbuchung (Streamingdienst|Musikdienst)/.test(ab), 'Abos: ' + ab);
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);

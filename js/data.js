@@ -219,6 +219,17 @@ async function subToRule(key){
   await saveProfile(p); toast('Dauerauftrag angelegt – nächste Buchung ' + DAYL.format(parseISO(x.next)));
 }
 async function subIgnore(key){ const p = clean(S.profile); p.subIgnore = [...new Set((p.subIgnore || []).concat(key))]; await saveProfile(p); toast('Wird nicht mehr als Abo vorgeschlagen'); }
+/* Abos: aktive Daueraufträge (Ausgaben) einer Kategorie mit „Abo“ im Namen */
+const isAboRule = r => r.type === 'expense' && isActive(r) && (r.catId === 'abos' || /\babo/i.test(catById(r.catId).name || ''));
+function abosHeader(rules){
+  const ab = rules.filter(isAboRule); if (!ab.length) return '';
+  const pm = Math.round(ab.reduce((a, r) => a + r.amount * (FREQ_PER_MONTH[r.freq] || 1), 0));
+  const nx = ab.map(r => ({r, d:nextDue(r)})).filter(x => x.d).sort((a, b) => a.d.localeCompare(b.d) || b.r.amount - a.r.amount)[0];
+  return '<section class="panel abohead"><div class="block-head" style="margin:0"><h2>Abos</h2><span class="note">' + ab.length + ' aktiv</span></div>' +
+    '<div class="kv"><div><span>Pro Monat</span><strong>' + money(pm) + '</strong></div><div><span>Pro Jahr</span><strong>' + money0(pm * 12) + '</strong></div>' +
+    (nx ? '<div><span>Nächste Abbuchung</span><strong>' + esc(ruleTitle(nx.r)) + '</strong><small>' + esc(DAYS_S.format(parseISO(nx.d))) + ' · ' + esc(relDays(nx.d)) + ' · ' + money(nx.r.amount) + '</small></div>' : '') + '</div></section>';
+}
+const DAYS_S = new Intl.DateTimeFormat('de-AT', {weekday:'short', day:'numeric', month:'short'});
 function viewFixed(){
   const rules = S.profile.recurring.slice();
   let h = '<div class="monthbar"><h1>Fixkosten</h1><button class="btn small" data-act="rec-add">' + ICON.plus + 'Dauerauftrag</button></div><div style="display:flex;flex-direction:column;gap:18px">';
@@ -229,6 +240,7 @@ function viewFixed(){
   const up = [];
   for (const r of rules) if (isActive(r)) for (const d of occurrences(r, addDays(today(), 1), addDays(today(), 30))) up.push({r, d});
   up.sort((a, b) => a.d.localeCompare(b.d));
+  h += abosHeader(rules);
   h += '<section class="block"><div class="block-head"><h2>Nächste 30 Tage</h2><span class="note">' + money(up.filter(x => x.r.type === 'expense').reduce((a, x) => a + x.r.amount, 0)) + ' ab</span></div>';
   h += up.length ? '<div class="list">' + up.slice(0, 12).map(({r, d}) => '<button class="row" data-act="rec-edit" data-id="' + esc(r.id) + '">' + dateBlock(d) + '<span class="row-main"><span class="row-title">' + esc(ruleTitle(r)) + '</span><span class="row-sub">' + esc(WDAY.format(parseISO(d)) + ' · ' + (r.type === 'transfer' ? 'Umbuchung' : catById(r.catId).name)) + '</span></span><span class="row-end"><span class="row-amt ' + (r.type === 'income' ? 'pos' : '') + '">' + (r.type === 'income' ? '+ ' : r.type === 'transfer' ? '' : '− ') + money(r.amount) + '</span><span class="reldays">' + esc(relDays(d)) + '</span></span></button>').join('') + '</div>' : '<div class="list"><div class="empty">Keine Abbuchungen in den nächsten 30 Tagen.</div></div>';
   h += '</section>';

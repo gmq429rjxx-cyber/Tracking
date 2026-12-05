@@ -187,6 +187,27 @@ function renderEntries(v){
   ps.value = S.fPers; if (ps.value !== S.fPers) { S.fPers = ''; ps.value = ''; }
   fillEntries();
 }
+/* Geplante Buchungen aus Daueraufträgen an künftigen Tagen des Monats k, mit den Filtern der Liste */
+function plannedIn(k){
+  const t = today(), out = {}, end = k + '-' + pad(dim(k));
+  if (end <= t) return out;
+  for (const r of S.profile.recurring) {
+    if (!isActive(r)) continue;
+    if (S.fCard && (S.fCard === '__none' ? r.cardId : r.cardId !== S.fCard && r.toCardId !== S.fCard)) continue;
+    if (S.fCat && r.catId !== S.fCat) continue;
+    if (S.fType && r.type !== S.fType) continue;
+    if (S.fPers || S.q.trim()) continue;
+    for (const d of occurrences(r, addDays(t, 1), end)) if (d.startsWith(k)) (out[d] = out[d] || []).push(r);
+  }
+  return out;
+}
+function plannedHTML(day, rs){
+  const exp = rs.filter(r => r.type === 'expense').reduce((a, r) => a + r.amount, 0);
+  return '<section class="block"><div class="block-head"><h2>Geplant am ' + esc(DAYL.format(parseISO(day))) + '</h2>' + (exp ? '<span class="note">' + money(exp) + ' ab</span>' : '') + '</div><div class="list">' +
+    rs.map(r => { const tr = r.type === 'transfer', c = tr ? TRANSFER_CAT : catById(r.catId);
+      return '<button class="row" data-act="rec-edit" data-id="' + esc(r.id) + '">' + badge(c) + '<span class="row-main"><span class="row-title">' + esc(ruleTitle(r)) + '</span><span class="row-sub">' + esc(ruleSub(r)) + '</span></span><span class="row-amt' + (r.type === 'income' ? ' pos' : '') + '">' + (r.type === 'income' ? '+ ' : tr ? '' : '− ') + money(r.amount) + '</span></button>'; }).join('') +
+    '</div><p class="note" style="margin:6px 2px 0">Wird am Fälligkeitstag automatisch gebucht.</p></section>';
+}
 function calendarHTML(list){
   const k = S.month, n = dim(k), first = (parseISO(k + '-01').getDay() + 6) % 7, t = today();
   /* Farbe = variable Ausgaben des Tages im Vergleich zum Tagesbudget; Daueraufträge zählen nicht, sonst wäre jeder Kredit-Tag rot */
@@ -194,18 +215,18 @@ function calendarHTML(list){
   for (const e of list) if (e.type === 'expense') { spent[e.date] = (spent[e.date] || 0) + e.amount; if (!e.recurringId && !isSaving(e.catId)) vari[e.date] = (vari[e.date] || 0) + e.amount; }
   const tb = totalBudget(), daily = tb ? tb / n : null;
   const level = d => { const v = vari[d] || 0; if (!spent[d]) return ''; if (!v) return 'lv-fix'; if (!daily) return 'lv-ok'; return v <= daily ? 'lv-ok' : v <= daily * 2 ? 'lv-warn' : 'lv-bad'; };
-  const sched = new Set();
-  for (const r of S.profile.recurring) if (isActive(r)) for (const d of occurrences(r, addDays(t, 1), k + '-' + pad(n))) if (d.startsWith(k)) sched.add(d);
+  const plan = plannedIn(k), pexp = d => (plan[d] || []).filter(r => r.type === 'expense').reduce((a, r) => a + r.amount, 0), pinc = d => (plan[d] || []).filter(r => r.type === 'income').reduce((a, r) => a + r.amount, 0);
+  const pAll = Object.keys(plan).reduce((a, d) => a + pexp(d), 0), pN = Object.values(plan).reduce((a, l) => a + l.filter(r => r.type === 'expense').length, 0);
   let h = '<div class="cal"><div class="cal-head">' + ['Mo','Di','Mi','Do','Fr','Sa','So'].map(x => '<span>' + x + '</span>').join('') + '</div><div class="cal-grid">';
   for (let i = 0; i < first; i++) h += '<span class="cday blank"></span>';
   for (let d = 1; d <= n; d++) {
     const iso = k + '-' + pad(d), v = spent[iso] || 0, lv = level(iso);
-    h += '<button type="button" class="cday' + (lv ? ' ' + lv : '') + (iso === t ? ' today' : '') + '" data-day="' + iso + '" aria-pressed="' + (S.eDay === iso) + '" aria-label="' + esc(DAYL.format(parseISO(iso))) + (v ? ', ' + esc(money(v)) : '') + '"><b>' + d + '</b>' + (v ? '<small>' + Math.round(v / 100).toLocaleString('de-AT') + '</small>' : sched.has(iso) ? '<i class="sched" title="Dauerauftrag fällig"></i>' : '<small>&nbsp;</small>') + '</button>';
+    h += '<button type="button" class="cday' + (lv ? ' ' + lv : '') + (iso === t ? ' today' : '') + '" data-day="' + iso + '" aria-pressed="' + (S.eDay === iso) + '" aria-label="' + esc(DAYL.format(parseISO(iso))) + (v ? ', ' + esc(money(v)) : '') + '"><b>' + d + '</b>' + (v ? '<small>' + Math.round(v / 100).toLocaleString('de-AT') + '</small>' : plan[iso] ? '<small class="plan">' + (pexp(iso) ? '−' + Math.round(pexp(iso) / 100).toLocaleString('de-AT') : pinc(iso) ? '+' + Math.round(pinc(iso) / 100).toLocaleString('de-AT') : '↔') + '</small>' : '<small>&nbsp;</small>') + '</button>';
   }
   const lg = daily
     ? '<span><i style="--c:var(--ok)"></i>bis ' + money0(daily) + ' (Tagesbudget)</span><span><i style="--c:var(--warn)"></i>bis ' + money0(daily * 2) + '</span><span><i style="--c:var(--bad)"></i>darüber</span>'
     : '<span>Für Ampelfarben ein Budget festlegen</span>';
-  return h + '</div><div class="callegend">' + lg + '<span><i style="--c:var(--warn);border-radius:50%"></i>Dauerauftrag fällig</span></div><p class="note" style="margin:2px 2px 0">Daueraufträge färben nicht. Tag antippen zum Filtern.</p></div>';
+  return h + '</div><div class="callegend">' + lg + '<span><i class="plan-key"></i>geplant</span></div><p class="note" style="margin:2px 2px 0">' + (pN ? 'Noch geplant in diesem Monat: <b>' + money(pAll) + '</b> in ' + pN + (pN === 1 ? ' Abbuchung' : ' Abbuchungen') + '. ' : '') + 'Daueraufträge färben nicht. Tag antippen zum Filtern.</p></div>';
 }
 function fillEntries(){
   /* Aktive Filter benennen und mit einem Tipp zurücksetzen */
@@ -226,13 +247,14 @@ function fillEntries(){
   $('#eMode').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === S.eMode)));
   $('#eType').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.type === (S.fType || ''))));
   if (S.eMode === 'cal') {
-    $('#eCal').innerHTML = calendarHTML(list);
     if (S.eDay && !S.eDay.startsWith(S.month)) S.eDay = '';
+    const pd = S.eDay && S.eDay > today() ? plannedIn(S.month)[S.eDay] : null;
+    $('#eCal').innerHTML = calendarHTML(list) + (pd ? plannedHTML(S.eDay, pd) : '');
     list = S.eDay ? list.filter(e => e.date === S.eDay) : list;
   } else $('#eCal').innerHTML = '';
   const s = sums(list);
   $('#eSum').innerHTML = '<div class="stat"><span>Ausgaben' + (share ? ', Anteil' : '') + '</span><strong>' + money(s.exp) + '</strong></div><div class="stat"><span>Einnahmen' + (share ? ', Anteil' : '') + '</span><strong class="pos">' + money(s.inc) + '</strong></div>';
-  if (!list.length) { $('#eList').innerHTML = S.eDay ? '<div class="list"><div class="empty">Keine Einträge am ' + esc(DAYL.format(parseISO(S.eDay))) + '.</div></div>' : (q || S.fCard || S.fCat || S.fPers) ? '<div class="list"><div class="empty"><strong>Keine Treffer</strong><span>Filter zurücksetzen oder anderen Monat wählen.</span></div></div>' : emptyEntries(); return; }
+  if (!list.length) { $('#eList').innerHTML = S.eDay ? '<div class="list"><div class="empty">' + (S.eDay > today() ? 'Noch nichts gebucht am ' : 'Keine Einträge am ') + esc(DAYL.format(parseISO(S.eDay))) + '.</div></div>' : (q || S.fCard || S.fCat || S.fPers) ? '<div class="list"><div class="empty"><strong>Keine Treffer</strong><span>Filter zurücksetzen oder anderen Monat wählen.</span></div></div>' : emptyEntries(); return; }
   const groups = new Map();
   for (const e of list) { if (!groups.has(e.date)) groups.set(e.date, []); groups.get(e.date).push(e); }
   let h = '<div class="list">';
