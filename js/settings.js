@@ -1,22 +1,18 @@
 // Kassabuch – Einstellungen, Backup, CSV, Aufräumen
 'use strict';
 /* ---------- settings, import, export ---------- */
-const ACCENTS = [['frisch','Frisch','#0F7A66'],['graphit','Graphit','#1A1A1E'],['blau','Blau','#2F5FD0'],['petrol','Petrol','#0D6B5B'],['pflaume','Pflaume','#7A3E78']];
+const ACCENTS = [['graphit','Graphit','#1A1A1E'],['blau','Blau','#2F5FD0'],['petrol','Petrol','#0D6B5B'],['pflaume','Pflaume','#7A3E78']];
 function getLook(){ try { return JSON.parse(localStorage.getItem('kb-look') || '{}'); } catch (_) { return {}; } }
-/* Statusleisten-Farbe passend zum Stil */
-function lookMeta(acc){ const m = document.querySelectorAll('meta[name="theme-color"]'); if (m.length === 2) { m[0].content = acc === 'frisch' ? '#EDF5F1' : '#F3F3F5'; m[1].content = acc === 'frisch' ? '#0F1626' : '#0C0C0E'; } }
 function applyLook(l){
   const r = document.documentElement;
-  const acc = l.accent || 'frisch';   // Standard: Stil „Frisch“ (hell: Grün, dunkel: Nachtblau)
-  if (acc !== 'graphit') r.setAttribute('data-accent', acc); else r.removeAttribute('data-accent');
-  lookMeta(acc);
+  if (l.accent && l.accent !== 'graphit' && ACCENTS.some(a => a[0] === l.accent)) r.setAttribute('data-accent', l.accent); else r.removeAttribute('data-accent');
   if (l.theme === 'light' || l.theme === 'dark') r.setAttribute('data-theme', l.theme); else r.removeAttribute('data-theme');
   try { localStorage.setItem('kb-look', JSON.stringify(l)); } catch (_) {}
 }
 function lookPanel(){
-  const l = getLook(), acc = l.accent || 'frisch', th = l.theme || 'system';
+  const l = getLook(), acc = ACCENTS.some(a => a[0] === l.accent) ? l.accent : 'graphit', th = l.theme || 'system';
   return '<section class="panel"><h3>Erscheinungsbild</h3>' +
-    '<div class="field"><span>Stil</span><div class="seg" role="group" aria-label="Akzentfarbe" style="display:grid;grid-template-columns:repeat(3,1fr);grid-auto-flow:row">' + ACCENTS.map(([k, n, c]) => '<button type="button" data-look-accent="' + k + '" aria-pressed="' + (acc === k) + '"><span class="lookopt"><i class="looksw" style="--sw:' + c + '"></i>' + n + '</span></button>').join('') + '</div></div>' +
+    '<div class="field"><span>Akzentfarbe</span><div class="seg" role="group" aria-label="Akzentfarbe" style="display:grid;grid-template-columns:repeat(4,1fr)">' + ACCENTS.map(([k, n, c]) => '<button type="button" data-look-accent="' + k + '" aria-pressed="' + (acc === k) + '"><span class="lookopt"><i class="looksw" style="--sw:' + c + '"></i>' + n + '</span></button>').join('') + '</div></div>' +
     '<div class="field"><span>Modus</span><div class="seg" role="group" aria-label="Modus" style="display:grid;grid-template-columns:repeat(3,1fr)">' + [['system','Automatisch'],['light','Hell'],['dark','Dunkel']].map(([k, n]) => '<button type="button" data-look-theme="' + k + '" aria-pressed="' + (th === k) + '">' + n + '</button>').join('') + '</div></div></section>';
 }
 document.addEventListener('click', ev => {

@@ -868,18 +868,15 @@ async function addEntry({amount, merchant, cat, card}){
     const ab = (await page.innerText('.abohead')).replace(/\s+/g, ' ');
     ok(/2 aktiv/.test(ab) && /Pro Monat €\s?23,98/.test(ab) && /Pro Jahr €\s?288/.test(ab) && /Nächste Abbuchung (Streamingdienst|Musikdienst)/.test(ab), 'Abos: ' + ab);
   });
-  await test('Stil „Frisch“ ist Standard und umschaltbar, Sparquote = Gespart / Einnahmen', async () => {
+  await test('Sparquote = Gespart / Einnahmen, Standard-Stil Graphit, altes „frisch“ fällt auf Graphit zurück', async () => {
     await fresh();
-    ok(await page.evaluate(() => document.documentElement.getAttribute('data-accent')) === 'frisch', 'Standard nicht Frisch');
+    ok(await page.evaluate(() => !document.documentElement.hasAttribute('data-accent')), 'Standard nicht Graphit');
     await seed(`(p, es) => { const d = '${today()}'; es.put({id:'s1', type:'income', amount:440000, catId:'gehalt', date:d}); es.put({id:'s2', type:'expense', amount:85000, catId:'sparen', date:d}); es.put({id:'s3', type:'expense', amount:162768, catId:'lebensmittel', date:d}); p.categories.push({id:'sparen', name:'Sparen', kind:'expense', color:3, saving:true}); }`);
-    await go('statistik');
+    await page.evaluate(() => localStorage.setItem('kb-look', JSON.stringify({accent:'frisch'})));
+    await go('statistik'); await page.reload(); await page.waitForTimeout(500);
+    ok(await page.evaluate(() => !document.documentElement.hasAttribute('data-accent')), 'frisch noch aktiv');
     const t = await page.innerText('#view');
     ok(/Sparquote 19 %/.test(t), 'Sparquote: ' + (t.match(/Sparquote \d+ %/) || ['fehlt'])[0]);
-    await page.evaluate(() => openSettings()); await page.waitForTimeout(300);
-    await page.click('[data-look-accent="graphit"]'); await page.waitForTimeout(150);
-    ok(await page.evaluate(() => !document.documentElement.hasAttribute('data-accent') && JSON.parse(localStorage.getItem('kb-look')).accent === 'graphit'), 'Graphit nicht gesetzt');
-    await page.click('[data-look-accent="frisch"]'); await page.waitForTimeout(150);
-    ok(await page.evaluate(() => document.documentElement.getAttribute('data-accent') === 'frisch'), 'Frisch nicht zurück');
   });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
