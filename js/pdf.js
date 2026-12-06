@@ -125,7 +125,7 @@ function buildReport(o){
     y += 64;
     const days = repDays(r);
     const n = list.filter(e => e.type !== 'transfer').length;
-    doc.text(M, y, 'Ø ' + money(Math.round(s.exp / days)) + ' pro Tag' + (s.inc ? ' · Sparquote ' + Math.round((s.inc - s.exp) / s.inc * 100) + ' %' : '') + ' · ' + n + (n === 1 ? ' Eintrag' : ' Einträge') + (trans.length ? ' · ' + trans.length + ' Umbuchungen' : ''), {size:9, color:PDF_C.muted, maxW:FW});
+    doc.text(M, y, 'Ø ' + money(Math.round(s.exp / days)) + ' pro Tag' + (s.inc ? ' · Sparquote ' + saveRate(s) + ' %' : '') + ' · ' + n + (n === 1 ? ' Eintrag' : ' Einträge') + (trans.length ? ' · ' + trans.length + ' Umbuchungen' : ''), {size:9, color:PDF_C.muted, maxW:FW});
     y += 10;
   }
   if (o.sec.cats) {

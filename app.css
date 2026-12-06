@@ -393,3 +393,42 @@ input[type=checkbox][switch]{accent-color:var(--ok);width:auto;height:auto}
 .abohead .kv span{font-size:12px;color:var(--muted)}
 .abohead .kv strong{font-size:17px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .abohead .kv small{font-size:12.5px;color:var(--muted)}
+
+/* ---------- Stil „Frisch“ (Standard): hell Grün mit farbiger Kopfkarte, dunkel Nachtblau ---------- */
+:root[data-accent="frisch"]{
+  --bg:#EDF5F1; --surface:#FFFFFF; --surface-2:#DDEBE5; --fg:#0F2E28; --muted:#4D665F; --line:#D5E5DE;
+  --accent:#0F7A66; --accent-fg:#FFFFFF; --accent-soft:#D2EEE5; --fill:#17A383;
+  --ok:#138A5E; --ok-soft:#D7F2E5; --warn:#A86200; --warn-soft:#FBEBD0; --bad:#C9432A; --bad-soft:#FADFD7; --sav:#5F55D6; --sav-soft:#E9E7FB;
+  --shadow:0 1px 2px rgba(15,46,40,.04),0 8px 24px rgba(15,46,40,.07);
+  --hero-bg:linear-gradient(140deg,#0C6656 0%,#12937B 100%); --hero-glow:rgba(15,122,102,.28); --hero-ring:#FFFFFF; --hero-bad:#FFD3C6;
+}
+@media (prefers-color-scheme: dark){ :root[data-accent="frisch"]:not([data-theme="light"]){
+  --bg:#0F1626; --surface:#182237; --surface-2:#24314E; --fg:#EEF2FB; --muted:#A9B5CE; --line:#27355A;
+  --accent:#7FB2FF; --accent-fg:#0A1530; --accent-soft:#213659; --fill:#7FB2FF;
+  --ok:#5FD39A; --ok-soft:#163A2E; --warn:#F5BE5B; --warn-soft:#3A2E14; --bad:#FF8A70; --bad-soft:#40211C; --sav:#B6A2FF; --sav-soft:#2A2550;
+  --shadow:0 1px 2px rgba(0,0,0,.25),0 10px 30px rgba(0,0,0,.3);
+  --hero-bg:linear-gradient(140deg,#1D2C52 0%,#273A6B 100%); --hero-glow:rgba(0,0,0,.35); --hero-ring:#7FB2FF; --hero-bad:#FFB4A2 }}
+:root[data-theme="dark"][data-accent="frisch"]{
+  --bg:#0F1626; --surface:#182237; --surface-2:#24314E; --fg:#EEF2FB; --muted:#A9B5CE; --line:#27355A;
+  --accent:#7FB2FF; --accent-fg:#0A1530; --accent-soft:#213659; --fill:#7FB2FF;
+  --ok:#5FD39A; --ok-soft:#163A2E; --warn:#F5BE5B; --warn-soft:#3A2E14; --bad:#FF8A70; --bad-soft:#40211C; --sav:#B6A2FF; --sav-soft:#2A2550;
+  --shadow:0 1px 2px rgba(0,0,0,.25),0 10px 30px rgba(0,0,0,.3);
+  --hero-bg:linear-gradient(140deg,#1D2C52 0%,#273A6B 100%); --hero-glow:rgba(0,0,0,.35); --hero-ring:#7FB2FF; --hero-bad:#FFB4A2 }
+[data-accent="frisch"] .list,[data-accent="frisch"] .panel,[data-accent="frisch"] .stat,[data-accent="frisch"] .cal{border-color:transparent;box-shadow:var(--shadow)}
+[data-accent="frisch"] .tab[aria-current="page"]{color:var(--accent)}
+[data-accent="frisch"] .hero.flat{background:var(--hero-bg);color:#fff;padding:20px;border-radius:24px;box-shadow:0 10px 30px var(--hero-glow)}
+[data-accent="frisch"] .hero.flat .eyebrow,[data-accent="frisch"] .hero.flat .kv span,[data-accent="frisch"] .hero.flat .note{color:rgba(255,255,255,.8)}
+[data-accent="frisch"] .hero.flat .kv{border-top-color:rgba(255,255,255,.22)}
+[data-accent="frisch"] .hero.flat .pos{color:#C9F7DD}
+[data-accent="frisch"] .hero.flat .savtxt{color:#E4DCFF}
+[data-accent="frisch"] .hero.flat .badtxt{color:var(--hero-bad)}
+[data-accent="frisch"] .hero.flat .ring-track{stroke:rgba(255,255,255,.22)}
+[data-accent="frisch"] .hero.flat .ring:not(.warn):not(.bad) .ring-fill{stroke:var(--hero-ring)}
+[data-accent="frisch"] .hero.flat .ring-txt{fill:#fff}
+[data-accent="frisch"] .hero.flat .ring-pace{stroke:#fff}
+[data-accent="frisch"] .hero.flat .linkbtn{color:#fff;text-decoration:underline;text-underline-offset:3px}
+[data-accent="frisch"] .hero.flat .seg{background:rgba(255,255,255,.16)}
+[data-accent="frisch"] .hero.flat .seg button,[data-accent="frisch"] .hero.flat .seg label{color:rgba(255,255,255,.85)}
+[data-accent="frisch"] .hero.flat .btn{background:rgba(255,255,255,.16);border-color:transparent;color:#fff}
+[data-accent="frisch"] .hero.flat .ring.warn .ring-fill{stroke:#FFD27A}
+[data-accent="frisch"] .hero.flat .ring.bad .ring-fill{stroke:#FFB4A2}

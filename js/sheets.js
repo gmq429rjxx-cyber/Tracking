@@ -417,7 +417,7 @@ function openReview(k){
   const over = exp.filter(c => pl(k).budgets[c.id] && !c.saving && (sp[c.id] || 0) > pl(k).budgets[c.id]).map(c => ({c, d:(sp[c.id] || 0) - pl(k).budgets[c.id]})).sort((a, b) => b.d - a.d);
   const mer = {}; for (const e of list) if (e.type === 'expense' && !isSaving(e.catId) && e.merchant) mer[e.merchant] = (mer[e.merchant] || 0) + e.amount;
   const topM = Object.entries(mer).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const quote = s.inc ? Math.round((s.inc - s.exp) / s.inc * 100) : null;
+  const quote = saveRate(s);
   openSheet('Rückblick ' + monthLabel(k),
     '<div class="facts"><div><span>Einnahmen</span><strong class="pos">' + money0(s.inc) + '</strong></div><div><span>Ausgaben</span><strong>' + money0(s.exp) + '</strong></div><div><span>Gespart</span><strong>' + money0(s.sav) + '</strong></div><div><span>Übrig</span><strong class="' + (s.bal < 0 ? 'badtxt' : '') + '">' + money0(s.bal) + '</strong></div></div>' +
     '<p class="note" style="margin:0">' + (quote != null ? 'Sparquote ' + quote + ' %. ' : '') + (prev.exp ? (Math.abs(s.exp - prev.exp) < 100 ? 'Ausgaben wie im Vormonat.' : 'Ausgaben ' + money0(Math.abs(s.exp - prev.exp)) + (s.exp > prev.exp ? ' mehr' : ' weniger') + ' als im Vormonat.') : '') + '</p>' +

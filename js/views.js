@@ -612,7 +612,7 @@ function viewStats(){
   const biggest = list.filter(e => e.type === 'expense' && !isSaving(e.catId)).sort((a, b) => b.amount - a.amount)[0];
   h += '<section class="hero flat"><div><div class="eyebrow">Ausgaben</div><div class="big">' + money(s.exp) + '</div>' + (cmp ? '<div class="note">' + cmp + '</div>' : '') + '</div>' +
     '<div class="kv"><div><span>Einnahmen</span><strong class="pos">' + money(s.inc) + '</strong></div><div><span>Gespart</span><strong class="' + (s.sav ? 'savtxt' : '') + '">' + money(s.sav) + '</strong></div><div><span>Saldo</span><strong class="' + (s.bal < 0 ? 'badtxt' : '') + '">' + money(s.bal) + '</strong></div></div>' +
-    '<p class="note hero-foot">Ø ' + money(Math.round(s.exp / Math.max(1, days))) + ' pro Tag' + (s.inc ? ' · Sparquote ' + Math.round((s.inc - s.exp) / s.inc * 100) + ' %' : '') + (biggest ? ' · größte Ausgabe ' + esc(biggest.merchant || catById(biggest.catId).name) + ' ' + money(biggest.amount) : '') + '</p></section>';
+    '<p class="note hero-foot">Ø ' + money(Math.round(s.exp / Math.max(1, days))) + ' pro Tag' + (s.inc ? ' · Sparquote ' + saveRate(s) + ' %' : '') + (biggest ? ' · größte Ausgabe ' + esc(biggest.merchant || catById(biggest.catId).name) + ' ' + money(biggest.amount) : '') + '</p></section>';
   h += flowSection(list);
   if (!year) h += curveSection();
   // trend chart

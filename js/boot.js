@@ -1,2 +1,2 @@
 // Farbschema vor dem ersten Zeichnen setzen (verhindert Aufblitzen)
-try{var l=JSON.parse(localStorage.getItem("kb-look")||"{}");if(l.accent&&l.accent!=="graphit")document.documentElement.setAttribute("data-accent",l.accent);if(l.theme==="light"||l.theme==="dark")document.documentElement.setAttribute("data-theme",l.theme);}catch(e){}
+try{var l=JSON.parse(localStorage.getItem("kb-look")||"{}");var a=l.accent||"frisch";if(a!=="graphit")document.documentElement.setAttribute("data-accent",a);if(a==="frisch"){var m=document.querySelectorAll('meta[name="theme-color"]');if(m.length===2){m[0].content="#EDF5F1";m[1].content="#0F1626";}}if(l.theme==="light"||l.theme==="dark")document.documentElement.setAttribute("data-theme",l.theme);}catch(e){}

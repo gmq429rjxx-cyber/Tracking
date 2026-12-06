@@ -1,6 +1,6 @@
 // Kassabuch – Hilfsfunktionen, Datenmodell, Speicher (IndexedDB), Beispieldaten
 'use strict';
-const APP_VERSION = '2026.12.05-1';
+const APP_VERSION = '2026.12.06-1';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -228,6 +228,8 @@ function planEdit(p, m, fn){
 }
 /* Änderung für alle Zeiten (Kategorie gelöscht oder zusammengelegt, Beispieldaten) */
 function planAll(p, fn){ fn(p); for (const x of p.planHist || []) fn(x); return p; }
+/* Sparquote: was in Sparen/Investieren ging, im Verhältnis zu den Einnahmen (nicht Ausgegebenes zählt nicht) */
+const saveRate = s => s.inc ? Math.round(s.sav / s.inc * 100) : null;
 function dailyBase(k){
   const P = pl(k), exp = cats().filter(c => c.kind === 'expense' && !c.saving && P.budgets[c.id]);
   if (!P.totalBudget && exp.some(isFixedCat)) {
