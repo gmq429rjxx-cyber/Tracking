@@ -54,7 +54,7 @@ function openSettings(){
     '<form id="s-newcat" class="catedit" novalidate><label class="visually-hidden" for="s-newcat-name">Neue Kategorie</label><input class="input" id="s-newcat-name" placeholder="Neue Kategorie"><select class="input" id="s-newcat-kind" style="width:auto" aria-label="Art"><option value="expense">Ausgabe</option><option value="income">Einnahme</option></select>' + (groupList.length ? groupSel('id="s-newcat-grp"', groupList[0], 'Gruppe') : '') + '<button class="btn small" type="submit">Hinzufügen</button></form>' +
     '<p class="note" style="margin:0">Kategorien mit Einträgen lassen sich umbenennen, aber nicht löschen.</p></section>' +
     '<section class="panel"><h3>Beispieldaten</h3><p class="note" style="margin:0">Drei Monate Beispiel-Buchungen, drei Karten und sechs Budgets. Alles ist als Beispiel markiert.</p><div class="btnrow">' + (hasEx ? '<button class="btn small danger" data-act="examples-remove">Beispieldaten entfernen</button>' : '<button class="btn small" data-act="examples-load">Beispieldaten laden</button>') + '</div></section>' +
-    '<p class="note" style="text-align:center;margin:0">Kassabuch Version ' + APP_VERSION + '</p><div class="btnrow" style="justify-content:center"><button class="btn small" id="s-upd">Nach Update suchen</button></div>' +
+    '<p class="note" style="text-align:center;margin:0">Mike Version ' + APP_VERSION + '</p><div class="btnrow" style="justify-content:center"><button class="btn small" id="s-upd">Nach Update suchen</button></div>' +
     '<section class="panel"><h3>Alles löschen</h3><p class="note" style="margin:0">Entfernt alle Einträge, Karten, Budgets, Belegfotos und den API-Key von diesem iPhone.</p><div class="btnrow"><button class="btn small danger" id="s-wipe">Alle Daten löschen</button></div><div id="s-wipe-c"></div></section>',
     root => {
       root.querySelectorAll('input[data-cat]').forEach(inp => inp.addEventListener('change', () => {
@@ -151,13 +151,13 @@ async function exportData(kind, opt){
     const out = {app:'Kassabuch', version:2, exportedAt:new Date().toISOString(), profile:S.profile, entries:list};
     if (opt && opt.photos) { const st = await blobStats(); out.blobs = {}; for (const id of st.ids) { const b = await tx('blobs', 'readonly', x => x.get(id)); if (b) out.blobs[id] = await blobToData(b); } }
     const json = JSON.stringify(out), done = async ok => { if (ok) { SET.lastBackup = new Date().toISOString(); await saveSettings(); render(); toast('Backup erstellt. In „Dateien“ oder iCloud Drive sichern.'); } };
-    if (SET.backupEncrypt !== false) openBackupLock(json, 'kassabuch-backup-' + stamp + '-verschluesselt.json', done);
-    else done(await deliverFile('kassabuch-backup-' + stamp + '.json', json, 'application/json'));
+    if (SET.backupEncrypt !== false) openBackupLock(json, 'mike-backup-' + stamp + '-verschluesselt.json', done);
+    else done(await deliverFile('mike-backup-' + stamp + '.json', json, 'application/json'));
     return;
   }
   const q = csvCell;
   const rows = [['ID','Datum','Typ','Betrag','Kategorie','Karte','Händler','Notiz','Personen','Aufteilung','Reise']].concat(list.map(e => [txId(e), e.date, isWithdrawal(e) ? 'Entnahme' : isRefund(e) ? 'Erstattung' : e.type === 'income' ? 'Einnahme' : e.type === 'transfer' ? 'Umbuchung' : 'Ausgabe', (e.amount / 100).toFixed(2).replace('.', ','), e.type === 'transfer' ? '' : catById(e.catId).name, ((cardById(e.cardId) || {}).name || '') + (e.type === 'transfer' ? ' → ' + ((cardById(e.toCardId) || {}).name || '') : ''), e.merchant || '', e.note || '', personNames(e).join(', '), isSplit(e) ? catShares(e).map(([c, v]) => catById(c).name + ' ' + (v / 100).toFixed(2).replace('.', ',')).join('; ') : '', (tripById(e.tripId) || {}).name || '']));
-  await deliverFile('kassabuch-' + stamp + '.csv', '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
+  await deliverFile('mike-' + stamp + '.csv', '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
 }
 /* gibt es schon Budgets? Dann gilt ein neuer Plan erst ab einem Monat */
 const hasPlan = () => { const p = S.profile; return !!(Object.keys(p.budgets || {}).length || Object.keys(p.yearBudgets || {}).length || p.totalBudget || p.plannedIncome || (p.planHist || []).length); };
@@ -303,7 +303,7 @@ function loadJson(d, fileName){
   if (d && d.app === 'Kassabuch' && d.kind === 'archive' && d.blobs && typeof d.blobs === 'object') { openArchiveLoad(d, fileName); return; }
   if (d && d.app === 'Kassabuch' && d.kind === 'encrypted' && d.kdf && d.iv && d.data) { openBackupUnlock(d, fileName); return; }
   if (d && d.app === 'Kassabuch' && d.kind === 'plan' && Array.isArray(d.categories)) { openPlan(d, file.name); return; }
-  if (!d || d.app !== 'Kassabuch' || !Array.isArray(d.entries) || !d.profile || typeof d.profile !== 'object') { toast('Datei ist kein Kassabuch-Backup.'); return; }
+  if (!d || d.app !== 'Kassabuch' || !Array.isArray(d.entries) || !d.profile || typeof d.profile !== 'object') { toast('Datei ist kein Backup dieser App.'); return; }
   const incoming = d.entries.map(cleanBackupEntry).filter(Boolean), bad = d.entries.length - incoming.length;
   const fresh = incoming.filter(e => !S.entries.has(e.id)), blobs = d.blobs && typeof d.blobs === 'object' ? d.blobs : null;
   const emptyHere = !allEntries().some(e => !e.example) && !S.profile.cards.some(c => !c.example);
@@ -374,7 +374,7 @@ async function exportArchive(p){
   if (!p) return;
   const out = {app:'Kassabuch', kind:'archive', version:1, period:p.key, exportedAt:new Date().toISOString(), refs:p.refs, blobs:{}};
   for (const id of p.ids) { const b = await tx('blobs', 'readonly', st => st.get(id)); if (b) out.blobs[id] = await blobToData(b); }
-  const json = JSON.stringify(out), name = 'kassabuch-belege-' + p.key;
+  const json = JSON.stringify(out), name = 'mike-belege-' + p.key;
   const done = async ok => { if (!ok) return; SET.archives = Object.assign({}, SET.archives || {}, {[p.key]:{at:new Date().toISOString(), ids:p.ids}}); await saveSettings(); toast('Belegarchiv ' + p.key.replace('-', ' ') + ' erstellt. In „Dateien“ oder iCloud Drive sichern.'); openArchive(); };
   if (SET.backupEncrypt !== false) openBackupLock(json, name + '-verschluesselt.json', done);
   else done(await deliverFile(name + '.json', json, 'application/json'));

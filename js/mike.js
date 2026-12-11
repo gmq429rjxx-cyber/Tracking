@@ -4,6 +4,9 @@
    Eigene Figur: eine kleine Kupfer-Eule mit wachem, leicht verschmitztem Blick. Gezeichnet als SVG, damit sie scharf bleibt und sich bewegen kann.
    Stimmungen: neutral, happy, proud, cool, wave, wink, worried, shocked, thinking, sleepy */
 let mikeSeq = 0;
+/* „Ziel erreicht“ zeigt Mike nur, bis das Ziel einmal geöffnet wurde (localStorage, nur auf diesem iPhone) */
+const closeGoalSeen = id => { try { return (JSON.parse(localStorage.getItem('kb-goal-seen') || '[]')).includes(id); } catch (_) { return true; } };
+const markGoalSeen = id => { try { const l = JSON.parse(localStorage.getItem('kb-goal-seen') || '[]'); if (!l.includes(id)) { l.push(id); localStorage.setItem('kb-goal-seen', JSON.stringify(l.slice(-50))); } } catch (_) {} };
 const MK_C = {body:'#C9773F', dark:'#A95A2A', light:'#F4CDA5', mask:'#EDB384', eye:'#FFF8EF', ink:'#2A1C14', beak:'#E8A23A', lid:'#BC6A35', lidline:'#6E3818'};
 const MK_EL = [37, 46], MK_ER = [63, 46];
 function mikeSVG(mood, cls){
@@ -111,6 +114,20 @@ function mikeTips(){
     if (d && d.perDay <= 0) tips.push({prio:88, mood:'shocked', text:'Das Budget für diesen Monat ist ohne Fixkosten aufgebraucht. Ab jetzt zählt jeder Euro.', acts:[{label:'Budgets', act:'tab', data:{tab:'budgets'}}]});
     else if (d && d.left < 0) tips.push({prio:55, mood:'worried', text:'Heute bist du ' + money0(-d.left) + ' über dem Tagesbudget. Morgen etwas ruhiger, dann passt es wieder.', acts:[]});
     else if (d && tips.length === 0) tips.push({prio:20, mood:d.left >= d.perDay * 0.5 ? 'cool' : 'happy', text:'Alles im Plan. Heute sind noch <b>' + money0(d.left) + '</b> frei.', acts:[]}); }
+  /* 7a · Auffälligkeiten */
+  for (const x of mikeOdd()) tips.push(x);
+  /* 7b · Wochenrückblick */
+  { const wm = mikeWeekDue(); if (wm && weekSeen() !== wm && weekSpend(wm).n) tips.push({prio:79, mood:'happy', text:'Dein Wochenrückblick ist da: ' + esc(WK_D.format(parseISO(wm))) + ' bis ' + esc(WK_D.format(parseISO(addDays(wm, 6)))) + '.', acts:[{label:'Ansehen', act:'mike-week', data:{w:wm}}]}); }
+  /* 8 · Sparziele: Mike rechnet mit */
+  { const gs = (S.profile.goals || []).map(g => ({g, st:goalStatus(g)}));
+    const late = gs.find(x => x.st.left > 0 && x.g.due && x.st.need && x.st.rate < x.st.need), done = gs.find(x => x.st.left === 0 && !closeGoalSeen(x.g.id));
+    const ok = gs.find(x => x.st.left > 0 && x.st.eta);
+    const due = g => MON.format(parseISO(g.due + '-01'));
+    if (done) tips.push({prio:75, mood:'proud', text:'Sparziel <b>' + esc(done.g.name) + '</b> erreicht: ' + money0(done.g.target) + '. Stark!', acts:[{label:'Ansehen', act:'goal-edit', data:{id:done.g.id}}]});
+    if (late) tips.push({prio:68, mood:'worried', text:'Für <b>' + esc(late.g.name) + '</b> bis ' + esc(due(late.g)) + ' brauchst du <b>' + money0(late.st.need) + '</b> im Monat. ' + (late.st.rate ? 'Aktuell sind es ' + money0(late.st.rate) + ', es fehlen also ' + money0(late.st.need - late.st.rate) + ' pro Monat.' : 'Dafür ist noch keine monatliche Sparrate eingeplant.'),
+      acts:(late.g.catId ? [{label:'Sparrate anpassen', act:'budget-edit', data:{cat:late.g.catId}}] : []).concat([{label:'Rechnen', act:'goal-edit', data:{id:late.g.id}}])});
+    else if (ok) tips.push({prio:tips.length ? 24 : 21, mood:'cool', text:'<b>' + esc(ok.g.name) + '</b>: ' + money0(ok.st.cur) + ' von ' + money0(ok.g.target) + '. Bei ' + money0(ok.st.rate) + ' im Monat bist du ca. ' + esc(MON.format(parseISO(ok.st.eta + '-01'))) + ' am Ziel' + (ok.g.due ? ', also rechtzeitig.' : '.'), acts:[{label:'Rechnen', act:'goal-edit', data:{id:ok.g.id}}]});
+    if (!gs.length && S.entries.size >= 10 && cats().some(c => c.saving)) tips.push({prio:12, mood:'wave', text:'Leg ein Sparziel an, z. B. für den Umzug. Ich sag dir dann, wie viel du im Monat brauchst und ob du im Plan bist.', acts:[{label:'Sparziel anlegen', act:'goal-add'}]}); }
   tips.sort((a, b) => b.prio - a.prio);
   for (const x of tips) out.push(x);
   if (!out.length) out.push({mood:S.entries.size ? 'happy' : 'wave', text:S.entries.size ? 'Alles ruhig. Erfass einfach weiter – oder sag mir kurz, was du ausgegeben hast.' : 'Servus, ich bin Mike. Sag mir einfach, was du ausgegeben hast, z. B. „12,50 Bäckerei“.', acts:[]});
@@ -276,4 +293,91 @@ function openMikeClose(k){
         await saveProfile(p); go.disabled = true; go.textContent = 'Übernommen ✓'; $('#mcLog', root).insertAdjacentHTML('beforeend', '<div class="msg ai"><p>Erledigt: ' + sel.length + (sel.length === 1 ? ' Budget' : ' Budgets') + ' ab ' + esc(monthLabel(r.from)) + ' angepasst.</p></div>'); toast('Budgets ab ' + monthLabel(r.from) + ' angepasst'); };
       const ai = $('#mc-ai', root); if (ai) ai.onclick = () => openAssistant(false, 'Mach mit mir den Monatsabschluss für ' + monthLabel(k) + ': was lief gut, was nicht, und welche Budgets sollte ich ab ' + monthLabel(r.from) + ' ändern?');
     });
+}
+
+/* ---------- Wochenrückblick: sonntags, lokal gerechnet, ohne Internet ---------- */
+const WK_D = new Intl.DateTimeFormat('de-AT', {day:'numeric', month:'short'});
+const weekMon = d => addDays(d, -((parseISO(d).getDay() + 6) % 7));
+/* welche Woche ist dran? Sonntag ab Mittag: die laufende, Montag und Dienstag: die vergangene */
+function mikeWeekDue(){
+  const t = today(), wd = (parseISO(t).getDay() + 6) % 7;
+  if (wd === 6 && new Date().getHours() >= 12) return weekMon(t);
+  if (wd <= 1) return addDays(weekMon(t), -7);
+  return null;
+}
+const weekSeen = () => { try { return localStorage.getItem('kb-week-seen'); } catch (_) { return null; } };
+/* variable Ausgaben einer Woche (ohne Fixkosten, Sparen, Daueraufträge, Umbuchungen), Gutschriften abgezogen */
+function weekSpend(mon){
+  const fixed = new Set(cats().filter(c => c.kind === 'expense' && (c.saving || isFixedCat(c))).map(c => c.id)), end = addDays(mon, 6), by = {};
+  let tot = 0, top = null, n = 0;
+  for (const e of allEntries()) { if (e.date < mon || e.date > end || e.recurringId || e.type === 'transfer') continue;
+    const sg = e.type === 'expense' ? 1 : isRefund(e) ? -1 : 0; if (!sg) continue; let part = 0;
+    for (const [c, a] of catShares(e)) if (!fixed.has(c)) { by[c] = (by[c] || 0) + sg * a; part += sg * a; }
+    if (part) { tot += part; n++; } if (sg > 0 && part > 0 && (!top || part > top.v)) top = {e, v:part}; }
+  return {mon, end, tot:Math.max(0, tot), by, top, n};
+}
+function mikeWeek(mon){
+  const w = weekSpend(mon), prev = [1, 2, 3, 4].map(i => weekSpend(addDays(mon, -7 * i))).filter(x => x.n), avgBy = {};
+  const avg = prev.length ? Math.round(prev.reduce((a, x) => a + x.tot, 0) / prev.length) : null;
+  for (const x of prev) for (const [c, v] of Object.entries(x.by)) avgBy[c] = (avgBy[c] || 0) + v / prev.length;
+  const ids = new Set(Object.keys(w.by).concat(Object.keys(avgBy)));
+  const delta = [...ids].map(c => ({c:catById(c), v:w.by[c] || 0, a:Math.round(avgBy[c] || 0)})).map(x => Object.assign(x, {d:x.v - x.a}));
+  const good = delta.filter(x => prev.length && x.a >= 1000 && x.d <= -1000 && x.v <= x.a * 0.8).sort((a, b) => a.d - b.d).slice(0, 2);
+  const bad = delta.filter(x => prev.length && x.d >= 2000 && x.v >= x.a * 1.3).sort((a, b) => b.d - a.d).slice(0, 2);
+  const mood = !w.n ? 'sleepy' : avg == null ? 'happy' : w.tot <= avg ? 'cool' : w.tot > avg * 1.2 ? 'worried' : 'neutral';
+  return {w, avg, good, bad, mood, weeks:prev.length};
+}
+function openMikeWeek(mon){
+  mon = mon || mikeWeekDue() || addDays(weekMon(today()), -7);
+  try { localStorage.setItem('kb-week-seen', mon); } catch (_) {}
+  const r = mikeWeek(mon), w = r.w, span = WK_D.format(parseISO(mon)) + ' – ' + WK_D.format(parseISO(w.end)), say = [];
+  if (!w.n) say.push('In dieser Woche ist nichts Variables gebucht. Entweder eine sehr sparsame Woche – oder es fehlt noch was.');
+  else {
+    say.push('Ausgegeben: <b>' + money0(w.tot) + '</b>, ohne Fixkosten. ' + (r.avg == null ? 'Zum Vergleich fehlen mir noch ältere Wochen.' : Math.abs(w.tot - r.avg) < 500 ? 'Genau dein Schnitt der letzten ' + r.weeks + ' Wochen.' : '<b>' + money0(Math.abs(w.tot - r.avg)) + (w.tot < r.avg ? ' weniger' : ' mehr') + '</b> als im Schnitt der letzten ' + r.weeks + ' Wochen (' + money0(r.avg) + ').'));
+    const topC = Object.entries(w.by).filter(p => p[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3);
+    if (topC.length) say.push('Am meisten ging in ' + topC.map(([c, v]) => '<b>' + esc(catById(c).name) + '</b> ' + money0(v)).join(', ') + '.' + (w.top ? ' Größter Posten: ' + esc(w.top.e.merchant || catById(w.top.e.catId).name) + ' ' + money0(w.top.v) + ' am ' + esc(WDAY.format(parseISO(w.top.e.date))) + '.' : ''));
+    if (r.good.length) say.push('Gut gelaufen: ' + r.good.map(x => '<b>' + esc(x.c.name) + '</b> ' + money0(-x.d) + ' weniger als sonst').join(', ') + '.');
+    if (r.bad.length) say.push('Teurer als sonst: ' + r.bad.map(x => '<b>' + esc(x.c.name) + '</b> +' + money0(x.d)).join(', ') + '. Einmalig oder neue Gewohnheit?');
+    const d = mkey(w.end) === mkey(today()) || mkey(addDays(w.end, 1)) === mkey(today()) ? mikeDay() : null;
+    say.push('<b>Tipp der Woche:</b> ' + (r.bad.length ? 'Nächste Woche bei ' + esc(r.bad[0].c.name) + ' auf ca. ' + money0(r.bad[0].a) + ' achten, das ist dein normaler Wert.'
+      : r.avg != null && w.tot < r.avg ? 'Weiter so. Hältst du dieses Tempo, bleiben im Monat ca. ' + money0((r.avg - w.tot) * 4.3) + ' mehr übrig.'
+      : 'Einen fixen Einkaufstag pro Woche einplanen, spontane Wege kosten am meisten.') + (d && d.perDay > 0 ? ' Für den Rest vom Monat hast du ' + money0(d.perDay) + ' pro Tag.' : ''));
+  }
+  openSheet('Wochenrückblick', '<div class="mike-head">' + mikeSVG(r.mood, 'bob') + '<div><b>' + esc(span) + '</b><span>Deine Woche, auf dem iPhone durchgerechnet.</span></div></div>' +
+    '<div class="chat">' + say.map(t => '<div class="msg ai"><p>' + t + '</p></div>').join('') + '</div>' +
+    '<div class="btnrow"><button class="btn small" id="mw-prev">‹ Woche davor</button>' + (mon < addDays(weekMon(today()), -6) ? '<button class="btn small" id="mw-next">Woche danach ›</button>' : '') + '</div>' +
+    (SET.apiKey && w.n ? '<button class="btn" id="mw-ai">Mit Mike besprechen</button>' : ''),
+    root => {
+      $('#mw-prev', root).onclick = () => openMikeWeek(addDays(mon, -7));
+      const nx = $('#mw-next', root); if (nx) nx.onclick = () => openMikeWeek(addDays(mon, 7));
+      const ai = $('#mw-ai', root); if (ai) ai.onclick = () => openAssistant(false, 'Wie war unsere Woche vom ' + mon + ' bis ' + w.end + '? Was fällt dir auf, verglichen mit den Wochen davor?');
+    });
+}
+
+/* ---------- Auffälligkeiten: doppelt gebucht, ungewöhnlich hoch, neues Abo. Lokal, „Passt so“ merkt sich das iPhone ---------- */
+const oddOk = () => { try { return new Set(JSON.parse(localStorage.getItem('kb-odd-ok') || '[]')); } catch (_) { return new Set(); } };
+function oddDismiss(key){ try { const l = [...oddOk()]; if (!l.includes(key)) l.push(key); localStorage.setItem('kb-odd-ok', JSON.stringify(l.slice(-200))); } catch (_) {} }
+function mikeOdd(){
+  const t = today(), ok = oddOk(), out = [], live = e => e.type === 'expense' && !e.recurringId && !e.example;
+  const recent = allEntries().filter(e => live(e) && e.date >= addDays(t, -21) && e.date <= t);
+  /* doppelt: gleicher Händler, gleicher Betrag, höchstens 2 Tage auseinander */
+  { const seen = {}; let hit = null;
+    for (const e of recent.slice().sort((a, b) => a.date.localeCompare(b.date))) { if (!e.merchant || e.amount < 300) continue;
+      const k = e.merchant.toLowerCase().trim() + '|' + e.amount, prev = seen[k];
+      if (prev && dayDiff(e.date, prev.date) <= 2) { const key = 'dup:' + [prev.id, e.id].sort().join('+'); if (!ok.has(key)) hit = {key, a:prev, b:e}; }
+      seen[k] = e; }
+    if (hit) out.push({prio:86, key:hit.key, mood:'shocked', text:'Doppelt gebucht? <b>' + esc(hit.b.merchant) + '</b> ' + money(hit.b.amount) + ' steht ' + (hit.a.date === hit.b.date ? 'am selben Tag' : 'am ' + esc(DAYL.format(parseISO(hit.a.date))) + ' und am ' + esc(DAYL.format(parseISO(hit.b.date)))) + ' zweimal drin.',
+      acts:[{label:'Ansehen', act:'edit', data:{id:hit.b.id}}, {label:'Passt so', act:'mike-odd-ok', data:{key:hit.key}}]}); }
+  /* ungewöhnlich hoch: mindestens 3× so viel wie sonst in der Kategorie und ab 50 € */
+  { const hist = allEntries().filter(e => live(e) && e.date >= addDays(t, -180)); let hit = null;
+    for (const e of recent.filter(x => x.date >= addDays(t, -10) && !isSaving(x.catId))) { const key = 'high:' + e.id; if (ok.has(key)) continue;
+      const l = hist.filter(x => x.catId === e.catId && x.id !== e.id).map(x => x.amount); if (l.length < 6) continue;
+      const med = median(l); if (e.amount >= Math.max(5000, med * 3) && (!hit || e.amount / med > hit.r)) hit = {key, e, med, r:e.amount / med}; }
+    if (hit) out.push({prio:62, key:hit.key, mood:'thinking', text:'Ungewöhnlich hoch: <b>' + esc(hit.e.merchant || catById(hit.e.catId).name) + '</b> ' + money0(hit.e.amount) + ' in ' + esc(catById(hit.e.catId).name) + '. Sonst sind es dort meist um die ' + money0(hit.med) + '. Stimmt der Betrag?',
+      acts:[{label:'Ansehen', act:'edit', data:{id:hit.e.id}}, {label:'Passt so', act:'mike-odd-ok', data:{key:hit.key}}]}); }
+  /* neues Abo: gerade zum dritten Mal monatlich abgebucht */
+  { const x = detectSubs().find(s => s.freq === 'monthly' && s.n === 3 && dayDiff(t, s.last.date) <= 35 && !ok.has('sub:' + s.key));
+    if (x) out.push({prio:58, key:'sub:' + x.key, mood:'thinking', text:'Neues Abo erkannt: <b>' + esc(x.merchant) + '</b> bucht seit drei Monaten ' + money(x.amount) + ' ab, ≈ ' + money0(x.perYear) + ' im Jahr. Gewollt?',
+      acts:[{label:'Abos', act:'tab', data:{tab:'fixkosten'}}, {label:'Passt so', act:'mike-odd-ok', data:{key:'sub:' + x.key}}]}); }
+  return out;
 }

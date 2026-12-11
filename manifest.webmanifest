@@ -1,6 +1,6 @@
 {
-  "name": "Kassabuch",
-  "short_name": "Kassabuch",
+  "name": "Mike – Haushaltsbuch",
+  "short_name": "Mike",
   "description": "Privates Haushaltsbuch mit Karten, Budgets und KI-Belegprüfung. Daten bleiben auf dem Gerät.",
   "lang": "de-AT",
   "start_url": "./",

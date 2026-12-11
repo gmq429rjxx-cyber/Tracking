@@ -15,6 +15,7 @@ const AI_TOOLS = [
   {name:'recurring', description:'Active recurring payments and incomes (subscriptions, contracts, salary): name, amount, frequency, category, monthly and yearly cost.', input_schema:{type:'object', properties:{}}},
   {name:'marked', description:'Bookings marked for the Austrian tax return in a year, or receipts with a running warranty.',
     input_schema:{type:'object', properties:{kind:{type:'string', enum:['tax', 'warranty']}, year:{type:'integer'}}, required:['kind']}},
+  {name:'goals', description:'Savings goals: name, target, saved so far, still missing, optional due month, current monthly saving rate (category budget or 3-month average), amount needed per month to reach it by the due month, and the estimated month it is reached.', input_schema:{type:'object', properties:{}}},
   {name:'propose_budget', description:'Propose changing the budget of one expense category, effective from a month on (earlier months keep their budget). amount in EUR, null removes the budget. Nothing changes until the user confirms in the app.',
     input_schema:{type:'object', properties:{category:{type:'string', description:'category id from the list'}, amount:{type:['number', 'null']}, per:{type:'string', enum:['month', 'year']}, from:{type:'string', description:'YYYY-MM, default current month'}}, required:['category', 'amount']}},
   {name:'propose_trip', description:'Propose creating a trip (holiday) with a date range and optional budget in EUR. Bookings in that range can then be assigned to it. Nothing changes until the user confirms.',
@@ -43,6 +44,10 @@ const AI_RUN = {
   propose_budget(a){ return aiPropose(Object.assign({kind:'budget'}, a)); },
   propose_trip(a){ return aiPropose(Object.assign({kind:'trip'}, a)); },
   propose_booking(a){ return aiPropose(Object.assign({kind:'booking'}, a)); },
+  goals(){
+    return {goals:(S.profile.goals || []).map(g => { const st = goalStatus(g);
+      return {name:g.name, target:eur(g.target), saved:eur(st.cur), missing:eur(st.left), due:g.due || null, monthly_rate:eur(st.rate), needed_per_month:st.need == null ? null : eur(st.need), estimated_month:st.eta, reached:st.left === 0}; })};
+  },
   summary(a){
     const l = aiIn(a), r = aiRange(a), months = {};
     for (const e of l) (months[e.date.slice(0, 7)] = months[e.date.slice(0, 7)] || []).push(e);
@@ -92,13 +97,14 @@ function aiWhat(name, a){
   if (name === 'bookings') return 'Buchungen ' + r + (a.category ? ', ' + catById(a.category).name : '') + (a.merchant ? ', „' + a.merchant + '“' : '') + (a.min != null ? ', ab ' + a.min + ' €' : '');
   if (name === 'items') return 'Beleg-Artikel „' + (a.query || '') + '“ ' + r;
   if (name === 'recurring') return 'Daueraufträge';
+  if (name === 'goals') return 'Sparziele';
   if (name === 'marked') return a.kind === 'warranty' ? 'Garantien' : 'Steuerbelege ' + (a.year || '');
   if (/^propose_/.test(name)) return 'Vorschlag vorbereitet';
   return name;
 }
 function aiSystem(){
   const list = cats().map(c => c.id + ' = ' + c.name + ' (' + (c.kind === 'income' ? 'Einnahme' : c.saving ? 'Sparen' : 'Ausgabe') + (c.group ? ', ' + c.group : '') + ')').join('\n');
-  return 'Du bist Mike, der Geld-Coach im Haushaltsbuch „Kassabuch“ einer Familie in Österreich. Heute ist ' + today() + ', der gewählte Monat ist ' + S.month + '.\n' +
+  return 'Du bist Mike, der Geld-Coach in der Haushaltsbuch-App „Mike“ einer Familie in Österreich. Heute ist ' + today() + ', der gewählte Monat ist ' + S.month + '.\n' +
     'Antworte auf Deutsch, per du, freundlich und locker, aber kurz und direkt: zuerst die Antwort mit der Zahl, dann höchstens drei Stichpunkte. Wenn es passt, ein kurzer ehrlicher Satz als Coach (Lob oder Hinweis), ohne zu belehren. Beträge im Format „1.234,56 €“. Keine Einleitung, keine Floskeln, keine Emojis.\n' +
     'Zahlen nur aus den Werkzeugen, nie schätzen oder erfinden. Rechne selbst nach, wenn du Werte kombinierst. Fehlen Daten, sag das. Wenn die Frage keinen Zeitraum nennt, nimm den gewählten Monat.\n' +
     'Erstattungen (refund) mindern die Ausgaben ihrer Kategorie, Entnahmen (withdrawal) mindern das Ersparte, Umbuchungen (transfer) sind weder Einnahme noch Ausgabe.\n' +
@@ -155,6 +161,39 @@ function aiFormat(t){
   }
   return h + (inList ? '</ul>' : '');
 }
+/* ---------- Sprache: Diktat über die Spracherkennung von iOS (Apple), Vorlesen über die iOS-Stimme (offline) ---------- */
+const MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const SPK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
+let micBroken = false;
+const micAvail = () => !micBroken && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+const micBtn = () => micAvail() ? '<button class="mic" type="button" aria-label="Sprechen" aria-pressed="false">' + MIC_SVG + '</button>' : '';
+/* Mikrofon-Knopf: zuhören, Text ins Feld schreiben, danach automatisch senden */
+function mikeMic(root, inp, done){
+  const b = root.querySelector('.composer .mic'); if (!b) return;
+  let rec = null;
+  b.onclick = () => {
+    if (rec) { rec.stop(); return; }
+    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    try { rec = new R(); } catch (_) { rec = null; b.remove(); return; }
+    rec.lang = 'de-AT'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+    let txt = '', failed = false;
+    rec.onresult = ev => { txt = [...ev.results].map(r => r[0].transcript).join(' ').trim(); inp.value = txt; inp.dispatchEvent(new Event('input')); };
+    rec.onerror = ev => { failed = true;
+      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { micBroken = true; b.remove(); toast('Spracheingabe ist hier gesperrt. Nimm das Mikrofon auf der Tastatur.'); }
+      else if (ev.error === 'no-speech') toast('Nichts gehört. Noch einmal?');
+      else if (ev.error !== 'aborted') toast('Spracheingabe hat nicht geklappt.'); };
+    rec.onend = () => { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); rec = null; if (!failed && txt) done(txt); };
+    b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
+    try { rec.start(); } catch (_) { b.classList.remove('on'); rec = null; }
+  };
+}
+/* Vorlesen: nur wenn eingeschaltet, deutsche iOS-Stimme, läuft auf dem iPhone */
+function mikeSpeak(html){
+  if (!SET.mikeSpeak || !window.speechSynthesis) return;
+  const d = document.createElement('div'); d.innerHTML = html; const t = d.textContent.replace(/\s+/g, ' ').trim(); if (!t) return;
+  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.slice(0, 1200)); u.lang = 'de-DE';
+    const v = speechSynthesis.getVoices().find(x => /^de(-|_)(AT|DE)/i.test(x.lang)); if (v) u.voice = v; u.rate = 1.02; speechSynthesis.speak(u); } catch (_) {}
+}
 const AI_SUGG = ['Wie viel haben wir gespart?', 'Wo können wir sparen?', 'Was kosten unsere Abos?', 'Vergleich zum Vormonat'];
 /* Mike: Fragen (über die API) und Schnellerfassung per Text (lokal, ohne API) */
 function openAssistant(say, ask){
@@ -175,21 +214,23 @@ function openAssistant(say, ask){
   };
   if (!hasKey) {
     openSheet('Mike', head + '<div class="chat" id="mkLog"></div>' +
-      '<form class="composer" id="mkForm"><textarea id="mkIn" rows="1" maxlength="120" placeholder="Was hast du ausgegeben?" aria-label="Was hast du ausgegeben?"></textarea><button class="send" type="submit" aria-label="Senden">' + SEND + '</button></form>' +
+      '<form class="composer" id="mkForm"><textarea id="mkIn" rows="1" maxlength="120" placeholder="Was hast du ausgegeben?" aria-label="Was hast du ausgegeben?"></textarea>' + micBtn() + '<button class="send" type="submit" aria-label="Senden">' + SEND + '</button></form>' +
       '<p class="mike-priv">Erfassen läuft nur auf dem iPhone. Für Fragen an Mike braucht es deinen API-Key. <button class="linkbtn" data-act="settings">Hinterlegen</button></p>',
       root => { const inp = $('#mkIn', root), log = $('#mkLog', root);
         const go = () => { const q = inp.value.trim(); if (!q) return; if (!preview(log, q)) log.insertAdjacentHTML('beforeend', '<div class="msg ai">Ich finde keinen Betrag. Schreib z. B. „45 Tanken gestern“.</div>'); inp.value = ''; };
         $('#mkForm', root).addEventListener('submit', ev => { ev.preventDefault(); go(); });
         inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); go(); } });
+        mikeMic(root, inp, () => go());
         if (say) setTimeout(() => inp.focus(), 250); });
     return;
   }
   const shown = aiLog;
   openSheet('Mike', head + '<div class="chat" id="chatLog">' + shown.map(bubble).join('') + '</div>' +
     '<div class="chips sugg" id="chatSugg"' + (shown.length || say ? ' hidden' : '') + '>' + AI_SUGG.map(s => '<button type="button" class="qchip" data-q="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>' +
-    '<form class="composer" id="chatForm"><textarea id="chatIn" rows="1" maxlength="500" placeholder="Nachricht an Mike" aria-label="Nachricht an Mike"></textarea><button class="send" type="submit" id="chatGo" aria-label="Senden">' + SEND + '</button></form>' +
-    '<details class="mike-priv"><summary>Was sieht Mike?' + (shown.length ? '' : '') + '</summary>Buchungen wie „45 Tanken gestern“ erkennt Mike auf dem iPhone, ohne Internet. Fragen beantwortet er mit Claude über deinen API-Key. Abgerufen wird nur, was die Frage braucht: Summen, Buchungen mit Datum, Betrag, Kategorie und Händler, Beleg-Artikel. Notizen, Personen, Karten und Kontonummern bleiben auf dem iPhone. Ändern kann er nur, was du bestätigst.</details>' +
-    (shown.length ? '<button type="button" class="linkbtn mike-new" id="chatNew">Neues Gespräch</button>' : ''),
+    '<form class="composer" id="chatForm"><textarea id="chatIn" rows="1" maxlength="500" placeholder="Nachricht an Mike" aria-label="Nachricht an Mike"></textarea>' + micBtn() + '<button class="send" type="submit" id="chatGo" aria-label="Senden">' + SEND + '</button></form>' +
+    '<details class="mike-priv"><summary>Was sieht Mike?' + (shown.length ? '' : '') + '</summary>Buchungen wie „45 Tanken gestern“ erkennt Mike auf dem iPhone, ohne Internet. Fragen beantwortet er mit Claude über deinen API-Key. Abgerufen wird nur, was die Frage braucht: Summen, Buchungen mit Datum, Betrag, Kategorie und Händler, Beleg-Artikel. Notizen, Personen, Karten und Kontonummern bleiben auf dem iPhone. Der Mikrofon-Knopf nutzt die Spracherkennung von Apple, Vorlesen die iOS-Stimme auf dem iPhone. Ändern kann er nur, was du bestätigst.</details>' +
+    '<div class="mike-tools"><button type="button" class="linkbtn" id="chatSpk" aria-pressed="' + (SET.mikeSpeak ? 'true' : 'false') + '">' + SPK_SVG + '<span>Vorlesen ' + (SET.mikeSpeak ? 'an' : 'aus') + '</span></button>' +
+    (shown.length ? '<button type="button" class="linkbtn mike-new" id="chatNew">Neues Gespräch</button>' : '') + '</div>',
     root => {
       const log = $('#chatLog', root), inp = $('#chatIn', root), go = $('#chatGo', root);
       let ctl = null;
@@ -205,6 +246,7 @@ function openAssistant(say, ask){
           aiLog.push({role:'user', text:q}, {role:'ai', text:r.text, used:r.used});
           $('#chatWait', root).outerHTML = bubble({role:'ai', text:r.text || (r.actions && r.actions.length ? 'Hier mein Vorschlag:' : 'Keine Antwort erhalten.'), used:r.used});
           for (const a of r.actions || []) mikeActionCard(log, a);
+          if (r.text) mikeSpeak(aiFormat(r.text));
         } catch (e) {
           if (e && e.code === 'cancelled') return;
           const w = $('#chatWait', root); if (w) { w.classList.remove('pending'); w.classList.add('err'); w.textContent = ({auth:'Der API-Key wird nicht akzeptiert. Bitte in den Einstellungen prüfen.', billing:'Kein Guthaben mehr oder Ausgabenlimit erreicht.', rate_limited:'Zu viele Anfragen. Eine Minute warten.', overloaded:'Claude ist gerade ausgelastet. Gleich noch einmal versuchen.', network:'Keine Verbindung. Internet prüfen.', loop:'Die Frage war zu verschachtelt. Bitte einfacher fragen.'})[e && e.code] || 'Das hat nicht geklappt' + (e && e.message ? ' (' + e.message + ')' : '') + '.'; }
@@ -214,9 +256,11 @@ function openAssistant(say, ask){
       inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(inp.value); } });
       inp.addEventListener('input', () => { inp.style.height = 'auto'; inp.style.height = Math.min(120, inp.scrollHeight) + 'px'; });
       $('#chatSugg', root).addEventListener('click', ev => { const b = ev.target.closest('[data-q]'); if (b) send(b.dataset.q); });
+      mikeMic(root, inp, t => send(t));
+      const sp = $('#chatSpk', root); sp.onclick = () => { SET.mikeSpeak = !SET.mikeSpeak; saveSettings(); sp.setAttribute('aria-pressed', SET.mikeSpeak ? 'true' : 'false'); sp.querySelector('span').textContent = 'Vorlesen ' + (SET.mikeSpeak ? 'an' : 'aus'); if (!SET.mikeSpeak && window.speechSynthesis) speechSynthesis.cancel(); else mikeSpeak('Servus, ich lese dir meine Antworten vor.'); };
       const nb = $('#chatNew', root); if (nb) nb.addEventListener('click', () => { aiChat = []; aiLog = []; openAssistant(); });
       if (say) setTimeout(() => inp.focus(), 250);
       if (ask) setTimeout(() => send(ask), 50);
-      return () => { if (ctl) ctl.abort(); };
+      return () => { if (ctl) ctl.abort(); try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (_) {} };
     });
 }

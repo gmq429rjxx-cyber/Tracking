@@ -658,7 +658,7 @@ async function addEntry({amount, merchant, cat, card}){
     ok(/Abgerufen: Buchungen/.test(await page.innerText('.msg-src')), 'Herkunft fehlt');
     ok(askLog.length === 2, 'Anfragen: ' + askLog.length);
     const tools = askLog[0].tools.map(t => t.name).join();
-    ok(tools === 'summary,bookings,items,recurring,marked,propose_budget,propose_trip,propose_booking', 'Werkzeuge: ' + tools);
+    ok(tools === 'summary,bookings,items,recurring,marked,goals,propose_budget,propose_trip,propose_booking', 'Werkzeuge: ' + tools);
     const res = JSON.parse(askLog[1].messages[2].content[0].content);
     ok(res.count === 1 && res.rows[0].merchant === 'Markt' && res.rows[0].amount === 50 && res.rows[0].category === 'Lebensmittel' && Object.keys(res.rows[0]).join() === 'date,amount,type,merchant,category', 'Werkzeug-Ergebnis: ' + JSON.stringify(res));
     const all = JSON.stringify(askLog);
@@ -923,6 +923,67 @@ async function addEntry({amount, merchant, cat, card}){
     await page.uncheck('label.tpick:has-text("Freizeit") input'); await page.click('#mc-go'); await page.waitForTimeout(400);
     const r = await page.evaluate(k => ({prev:pl(k).budgets.lebensmittel, cur:pl(mkey(today())).budgets.lebensmittel, fz:pl(mkey(today())).budgets.freizeit}), m1);
     ok(r.prev === 20000 && r.cur === 29000 && r.fz === 30000, 'Übernahme: ' + JSON.stringify(r));
+  });
+  await test('Sparziel mit Mike: Hinweis, Rechner, KI-Werkzeug', async () => {
+    await fresh();
+    await seed(`(p, es) => { const sv = p.categories.find(c => c.saving) || (p.categories.push({id:'sparen', name:'Sparen', kind:'expense', saving:true, color:17}), p.categories[p.categories.length - 1]); p.budgets = Object.assign({}, p.budgets, {[sv.id]:50000});
+      p.goals = [{id:'g1', name:'Umzug', target:1200000, due:addMonths(mkey(today()), 10), catId:sv.id, cardId:'', start:200000, startDate:addDays(today(), -1)}]; }`);
+    await go('uebersicht');
+    const tip = await page.evaluate(() => mikeTips().map(t => t.text).join(' | '));
+    ok(/Umzug/.test(tip) && /€\s?1\.000/.test(tip) && /€\s?500/.test(tip), 'Hinweis: ' + tip.slice(0, 300));
+    const g = await page.evaluate(() => AI_RUN.goals().goals[0]);
+    ok(g.name === 'Umzug' && g.missing === 10000 && g.needed_per_month === 1000 && g.monthly_rate === 500 && !g.reached, 'Werkzeug: ' + JSON.stringify(g));
+    await page.evaluate(() => openGoal('g1')); await page.waitForTimeout(300);
+    ok(/bräuchtest du €\s?1\.000/.test(await page.innerText('#g-calc-txt')), 'Rechner Start: ' + await page.innerText('#g-calc-txt'));
+    await page.evaluate(() => { const r = document.querySelector('#g-rate'); r.value = 1000; r.dispatchEvent(new Event('input')); });
+    const t = await page.innerText('#g-calc-txt');
+    ok(/10 Monaten/.test(t) && /Das reicht/.test(t), 'Rechner 1000: ' + t);
+  });
+  await test('Wochenrückblick mit Mike: Vergleich mit 4 Wochen, gut/teurer, Tipp', async () => {
+    await fresh();
+    await seed(`(p, es) => { const lm = addDays(weekMon(today()), -7);
+      es.put({id:'w1', type:'expense', amount:8000, catId:'lebensmittel', date:addDays(lm, 1), merchant:'Markt'}); es.put({id:'w2', type:'expense', amount:6000, catId:'freizeit', date:addDays(lm, 3), merchant:'Kino'});
+      for (let i = 1; i <= 4; i++) { const m = addDays(lm, -7 * i); es.put({id:'p' + i, type:'expense', amount:10000, catId:'lebensmittel', date:addDays(m, 2), merchant:'Markt'}); es.put({id:'q' + i, type:'expense', amount:1000, catId:'freizeit', date:addDays(m, 4), merchant:'Eis'}); } }`);
+    await go('statistik');
+    await page.click('[data-act="mike-week"]'); await page.waitForTimeout(350);
+    await page.click('#mw-prev'); await page.waitForTimeout(300);
+    await page.evaluate(() => openMikeWeek(addDays(weekMon(today()), -7))); await page.waitForTimeout(300);
+    const t = (await page.innerText('#sheetBody')).replace(/\s+/g, ' ');
+    ok(/€\s?140/.test(t) && /€\s?30 mehr/.test(t), 'Summe: ' + t.slice(0, 300));
+    ok(/Gut gelaufen: Lebensmittel €\s?20 weniger/.test(t) && /Teurer als sonst: Freizeit \+€\s?50/.test(t), 'gut/teurer: ' + t.slice(0, 500));
+    ok(/Tipp der Woche: Nächste Woche bei Freizeit auf ca\. €\s?10/.test(t) && /Größter Posten: Markt €\s?80/.test(t), 'Tipp: ' + t.slice(0, 600));
+    ok(await page.$('.mike.mk-worried'), 'Stimmung');
+  });
+  await test('Mike findet Auffälligkeiten: doppelt gebucht, ungewöhnlich hoch, „Passt so“', async () => {
+    await fresh();
+    await seed(`(p, es) => { const t = today();
+      es.put({id:'d1', type:'expense', amount:4290, catId:'freizeit', date:addDays(t, -2), merchant:'Sportshop'}); es.put({id:'d2', type:'expense', amount:4290, catId:'freizeit', date:addDays(t, -1), merchant:'Sportshop'});
+      for (let i = 0; i < 8; i++) es.put({id:'h' + i, type:'expense', amount:3000 + i * 100, catId:'lebensmittel', date:addDays(t, -20 - i * 10), merchant:'Markt'});
+      es.put({id:'big', type:'expense', amount:21000, catId:'lebensmittel', date:addDays(t, -3), merchant:'Großmarkt'}); }`);
+    await go('uebersicht');
+    const tip = await page.evaluate(() => mikeOdd().map(t => t.text).join(' | '));
+    ok(/Doppelt gebucht\? Sportshop €\s?42,90/.test(tip.replace(/<[^>]+>/g, '')), 'doppelt: ' + tip);
+    ok(/Ungewöhnlich hoch: Großmarkt €\s?210/.test(tip.replace(/<[^>]+>/g, '')), 'hoch: ' + tip);
+    ok(/Doppelt gebucht/.test(await page.innerText('.mike-card')), 'Karte zeigt nicht zuerst den Doppelten');
+    await page.click('.mike-card [data-act="mike-odd-ok"]'); await page.waitForTimeout(300);
+    const after = await page.evaluate(() => mikeOdd().map(t => t.key).join());
+    ok(!/dup:/.test(after) && /high:big/.test(after), 'nach Passt so: ' + after);
+  });
+  await test('Mike hört zu und liest vor: Mikrofon füllt und sendet, Vorlesen schaltbar', async () => {
+    await fresh();
+    await page.evaluate(() => { window.__said = []; window.SpeechRecognition = window.webkitSpeechRecognition = class { start(){ setTimeout(() => { this.onresult && this.onresult({results:[[{transcript:window.__say}]]}); this.onend && this.onend(); }, 30); } stop(){ this.onend && this.onend(); } };
+      try { speechSynthesis.speak = u => window.__said.push(u.text); speechSynthesis.cancel = () => {}; } catch (_) {} });
+    await page.evaluate(() => { window.__say = '19,90 Kino gestern'; openAssistant(); }); await page.waitForTimeout(300);
+    ok(await page.$('#mkForm .mic'), 'Mikrofon fehlt ohne Key');
+    await page.click('#mkForm .mic'); await page.waitForTimeout(300);
+    ok(/Ausgabe €\s?19,90/.test(await page.innerText('#sheetBody')), 'Diktat → Vorschau fehlt');
+    await page.evaluate(() => { SET.apiKey = 'sk-ant-test-0000000000000000000000'; window.__say = 'Was kosten unsere Abos'; openAssistant(); }); await page.waitForTimeout(300);
+    ok(/Vorlesen aus/.test(await page.innerText('#chatSpk')), 'Vorlesen-Schalter');
+    await page.click('#chatSpk'); await page.waitForTimeout(100);
+    await page.click('#chatForm .mic'); await page.waitForTimeout(900);
+    const said = await page.evaluate(() => window.__said.join(' | '));
+    ok(/Servus/.test(said) && said.split(' | ').length >= 2, 'vorgelesen: ' + said);
+    ok(await page.evaluate(() => SET.mikeSpeak === true), 'Einstellung nicht gesetzt');
   });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));

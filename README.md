@@ -1,4 +1,4 @@
-# Kassabuch
+# Mike – Haushaltsbuch (früher Kassabuch)
 
 Privates Haushaltsbuch als Web-App (PWA) fürs iPhone: Einträge, mehrere Karten, Monatsbudgets, Statistik und KI-Belegprüfung.
 

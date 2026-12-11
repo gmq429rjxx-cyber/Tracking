@@ -363,10 +363,28 @@ function goalsSection(){
   const gs = S.profile.goals || [];
   return '<section class="block"><div class="block-head"><h2>Sparziele</h2><button class="linkbtn" data-act="goal-add">+ Ziel</button></div>' + (gs.length ? '<div class="list">' + gs.map(goalRow).join('') + '</div>' : '<p class="note" style="margin:0">Lege ein Ziel an, z. B. Rücklage 15.000 €. Die App zeigt Fortschritt und wann du es erreichst.</p>') + '</section>';
 }
+/* Mike rechnet: was wäre, wenn du im Monat X zurücklegst? Rein lokal */
+function goalCalcMood(g, st, r){ if (st.left === 0) return 'proud'; if (!r) return 'thinking'; if (!g.due) return 'cool'; return st.need && r < st.need ? 'worried' : 'cool'; }
+function goalCalcText(g, st, r){
+  if (st.left === 0) return 'Ziel erreicht! ' + money0(st.cur) + ' liegen bereit.';
+  if (!r) return 'Ohne monatliche Rate kommst du nicht ans Ziel. Schieb den Regler.';
+  const n = Math.ceil(st.left / r), eta = addMonths(mkey(today()), n), when = MON.format(parseISO(eta + '-01'));
+  let t = 'Bei <b>' + money0(r) + '</b> im Monat bist du in ' + n + (n === 1 ? ' Monat' : ' Monaten') + ' am Ziel, also ca. <b>' + esc(when) + '</b>.';
+  if (g.due && st.need) t += r >= st.need ? ' Das reicht für ' + esc(MON.format(parseISO(g.due + '-01'))) + '.' : ' Für ' + esc(MON.format(parseISO(g.due + '-01'))) + ' bräuchtest du ' + money0(st.need) + '.';
+  return t;
+}
+function goalCalc(g, st){
+  if (st.left === 0) return '<div class="goal-calc"><div class="mike-head">' + mikeSVG('proud', 'bob') + '<div><b>Geschafft</b><span>' + goalCalcText(g, st, 0) + '</span></div></div></div>';
+  const r0 = Math.round((st.rate || st.need || 0) / 1000) * 10, max = Math.max(100, Math.ceil(Math.max(st.need || 0, st.rate || 0, st.left / 12) * 2 / 10000) * 100);
+  return '<div class="goal-calc"><div class="mike-head">' + mikeSVG(goalCalcMood(g, st, r0 * 100), 'bob') + '<div><b>Mike rechnet</b><span id="g-calc-txt">' + goalCalcText(g, st, r0 * 100) + '</span></div></div>' +
+    '<label class="field"><span id="g-rate-v">' + money0(r0 * 100) + ' im Monat</span><input type="range" id="g-rate" min="0" max="' + max + '" step="10" value="' + Math.min(r0, max) + '"></label>' +
+    '<p class="note" style="margin:0">Nur zum Durchspielen. Die echte Sparrate ist das Budget der Kategorie' + (g.catId ? ' „' + esc(catById(g.catId).name) + '“' : '') + '.</p></div>';
+}
 function openGoal(id){
   const g = (S.profile.goals || []).find(x => x.id === id) || {id:'', name:'', target:0, catId:(cats().find(c => c.id === 'ruecklage') || cats().find(c => c.saving && /r[uü]cklage|spar/i.test(c.name)) || cats().find(c => c.saving) || {}).id || '', cardId:'', start:0, startDate:today(), due:''};
   const savCats = cats().filter(c => c.kind === 'expense'), sv = c => c.saving ? 0 : 1;
-  openSheet(id ? 'Sparziel bearbeiten' : 'Neues Sparziel',
+  const st = id ? goalStatus(g) : null; if (st && st.left === 0) markGoalSeen(g.id);
+  openSheet(id ? 'Sparziel bearbeiten' : 'Neues Sparziel', (st ? goalCalc(g, st) : '') +
     '<form id="gForm" style="display:flex;flex-direction:column;gap:14px" novalidate>' +
     '<label class="field"><span>Name</span><input class="input" id="g-name" value="' + esc(g.name) + '" placeholder="z. B. Rücklage" maxlength="40"></label>' +
     '<label class="field"><span>Zielbetrag</span><span class="amount-wrap"><b>€</b><input class="input amount" id="g-target" inputmode="decimal" value="' + (g.target ? esc((g.target / 100).toFixed(2).replace('.', ',')) : '') + '" placeholder="15.000"></span></label>' +
@@ -377,6 +395,7 @@ function openGoal(id){
     '<p class="note" style="margin:0">Mit Konto zählt dessen aktueller Stand, z. B. dein Tagesgeld. Ohne Konto: bereits angespart plus alle Buchungen der Kategorie danach. Die Monatsrate ist das Budget der Kategorie oder der Schnitt der letzten 3 Monate.</p>' +
     '<p class="err" id="g-err" hidden></p><div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>' + (id ? '<button class="btn danger" type="button" id="g-del">Löschen</button>' : '') + '</div></form>',
     root => {
+      const rg = $('#g-rate', root); if (rg) rg.oninput = () => { const r = +rg.value * 100; $('#g-calc-txt', root).innerHTML = goalCalcText(g, st, r); $('#g-rate-v', root).textContent = money0(r) + ' im Monat'; const m = $('.goal-calc .mike', root); if (m) m.outerHTML = mikeSVG(goalCalcMood(g, st, r), 'bob'); };
       $('#gForm', root).onsubmit = async ev => {
         ev.preventDefault();
         const name = $('#g-name', root).value.trim(), target = toCents($('#g-target', root).value), start = toCents($('#g-start', root).value || '0');
@@ -684,6 +703,7 @@ function viewStats(){
   { const y = (year ? String(S.statsYear) : S.month.slice(0, 4)), nt = allEntries().filter(e => e.tax && e.date.startsWith(y)).length, nw = warrantyList().length, chev = '<span class="chev">' + ICON.right + '</span>';
     var tools = '<section class="block"><div class="block-head"><h2>Auswertungen</h2></div><div class="list">' +
       (!year && list.length ? '<button class="row" data-act="review" data-k="' + esc(S.month) + '"><span class="row-main"><span class="row-title">Monatsrückblick ' + esc(monthLabel(S.month).split(' ')[0]) + '</span><span class="row-sub">Plan und Ist, über Budget, wo das Geld hinging</span></span>' + chev + '</button>' : '') +
+      '<button class="row" data-act="mike-week"><span class="row-main"><span class="row-title">Wochenrückblick mit Mike</span><span class="row-sub">Was die Woche gekostet hat, was gut lief, Tipp der Woche</span></span>' + chev + '</button>' +
       (!year && S.month < mkey(today()) && list.length ? '<button class="row" data-act="mike-close" data-k="' + esc(S.month) + '"><span class="row-main"><span class="row-title">Monatsabschluss mit Mike</span><span class="row-sub">Bilanz, Ausreißer, Budget-Vorschläge für den nächsten Monat</span></span>' + chev + '</button>' : '') +
       '<button class="row" data-act="report"><span class="row-main"><span class="row-title">Bericht als PDF</span><span class="row-sub">Zeitraum, Karten, Kategorien, Personen wählbar</span></span>' + chev + '</button>' +
       '<button class="row" data-act="taxlist" data-y="' + esc(y) + '"><span class="row-main"><span class="row-title">Steuerbelege ' + esc(y) + '</span><span class="row-sub">' + (nt ? nt + (nt === 1 ? ' Beleg' : ' Belege') + ' markiert' : 'Noch keine markiert') + '</span></span>' + chev + '</button>' +

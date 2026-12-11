@@ -43,7 +43,7 @@ PdfDoc.prototype.build = function(title){
   obj(2, '<< /Type /Pages /Kids [' + kids + '] /Count ' + n + ' >>');
   obj(3, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   obj(4, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
-  obj(5, '<< /Title ' + pdfStr(pdfEnc(title)) + ' /Producer (Kassabuch) /CreationDate (D:' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + ') >>');
+  obj(5, '<< /Title ' + pdfStr(pdfEnc(title)) + ' /Producer (Mike) /CreationDate (D:' + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()) + ') >>');
   this.pages.forEach((ops, i) => {
     const data = ops.join('\n');
     obj(6 + 2 * i, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + this.W + ' ' + this.H + '] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + (7 + 2 * i) + ' 0 R >>');
@@ -109,7 +109,7 @@ function buildReport(o){
   const r = reportRange(o), list = reportEntries(o, r);
   const doc = new PdfDoc(), M = 42, R = doc.W - M, FW = R - M, BOTTOM = doc.H - 54;
   let y = 0; const now = new Date(), made = 'Erstellt am ' + DAYL.format(now) + ', ' + now.toLocaleTimeString('de-AT', {hour:'2-digit', minute:'2-digit'});
-  const header = () => { doc.addPage(); doc.text(M, 34, 'Kassabuch', {size:9, bold:true}); doc.text(R, 34, made, {size:9, color:PDF_C.muted, align:'right'}); doc.line(M, 42, R, 42, PDF_C.line); y = 66; };
+  const header = () => { doc.addPage(); doc.text(M, 34, 'Mike · Haushaltsbuch', {size:9, bold:true}); doc.text(R, 34, made, {size:9, color:PDF_C.muted, align:'right'}); doc.line(M, 42, R, 42, PDF_C.line); y = 66; };
   const need = (h, again) => { if (y + h > BOTTOM) { header(); if (again) again(); } };
   const h2 = t => { need(44); y += 10; doc.text(M, y, t, {size:13, bold:true}); y += 16; };
   header();
@@ -218,7 +218,7 @@ function buildReport(o){
   const total = doc.pages.length;
   doc.pages.forEach((pg, i) => { doc.line(M, doc.H - 38, R, doc.H - 38, PDF_C.line, 0.5, pg); doc.text(M, doc.H - 26, 'Bericht ' + r.label, {size:8, color:PDF_C.muted, page:pg}); doc.text(R, doc.H - 26, 'Seite ' + (i + 1) + ' von ' + total, {size:8, color:PDF_C.muted, align:'right', page:pg}); });
   const slug = o.kind === 'month' ? o.month : o.kind === 'year' ? String(o.year) : r.trip ? 'reise-' + r.from.slice(0, 7) : r.from + '_' + r.to;
-  return {bytes:doc.build('Kassabuch Bericht ' + r.label), pages:total, name:'kassabuch-bericht-' + slug + '.pdf', count:list.length};
+  return {bytes:doc.build('Mike Bericht ' + r.label), pages:total, name:'mike-bericht-' + slug + '.pdf', count:list.length};
 }
 
 /* ---------- Auswahl ---------- */
