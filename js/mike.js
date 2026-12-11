@@ -1,39 +1,59 @@
 // Kassabuch – Mike: Figur, Stimmung, Tageshinweise, Schnellerfassung per Text
 'use strict';
 /* ---------- Figur ----------
-   Eigene Figur: eine kleine Kupfermünze mit Gesicht. Gezeichnet als SVG, damit sie scharf bleibt und sich bewegen kann.
-   Stimmungen: neutral, happy, proud, wink, worried, shocked, thinking, sleepy */
+   Eigene Figur: eine kleine Kupfer-Eule mit wachem, leicht verschmitztem Blick. Gezeichnet als SVG, damit sie scharf bleibt und sich bewegen kann.
+   Stimmungen: neutral, happy, proud, cool, wave, wink, worried, shocked, thinking, sleepy */
 let mikeSeq = 0;
+const MK_C = {body:'#C9773F', dark:'#A95A2A', light:'#F4CDA5', mask:'#EDB384', eye:'#FFF8EF', ink:'#2A1C14', beak:'#E8A23A', lid:'#BC6A35', lidline:'#6E3818'};
+const MK_EL = [37, 46], MK_ER = [63, 46];
 function mikeSVG(mood, cls){
-  const id = 'mk' + (++mikeSeq), m = MIKE_FACE[mood] ? mood : 'neutral', f = MIKE_FACE[m];
+  const id = 'mk' + (++mikeSeq), m = MIKE_FACE[mood] ? mood : 'neutral', f = MIKE_FACE[m], C = MK_C;
+  const wingL = '<path d="M17 50 Q12 74 30 88 Q22 70 25 48 Z" fill="' + C.dark + '"/>';
+  const wingR = f.wave ? '<path class="mk-wing" d="M74 62 Q90 54 95 32 L89 36 L90 27 L84 33 L83 25 Q80 42 71 50 Z" fill="' + C.dark + '"/>' : '<path d="M83 50 Q88 74 70 88 Q78 70 75 48 Z" fill="' + C.dark + '"/>';
   return '<svg class="mike ' + (cls || '') + ' mk-' + m + '" viewBox="0 0 100 100" aria-hidden="true">' +
-    '<defs><radialGradient id="' + id + 'g" cx="38%" cy="30%" r="75%"><stop offset="0" stop-color="#F8CFAE"/><stop offset=".55" stop-color="#EBA67C"/><stop offset="1" stop-color="#CF7A4E"/></radialGradient></defs>' +
-    '<ellipse class="mk-shadow" cx="50" cy="94" rx="24" ry="3.5"/>' +
-    '<g class="mk-body"><circle cx="50" cy="52" r="38" fill="url(#' + id + 'g)"/>' +
-    '<circle cx="50" cy="52" r="31.5" fill="none" stroke="#FFFFFF" stroke-opacity=".38" stroke-width="2"/>' +
-    '<circle cx="50" cy="52" r="37" fill="none" stroke="#B8643C" stroke-opacity=".35" stroke-width="1.5"/>' +
-    '<ellipse cx="36" cy="30" rx="9" ry="5" fill="#FFFFFF" fill-opacity=".35" transform="rotate(-25 36 30)"/>' +
-    '<circle cx="33" cy="61" r="4.6" fill="#F07D74" fill-opacity=".42"/><circle cx="67" cy="61" r="4.6" fill="#F07D74" fill-opacity=".42"/>' +
-    (f.brows || '') + '<g class="mk-eyes">' + f.eyes + '</g>' + f.mouth + '</g>' + (f.extra || '') + '</svg>';
+    '<defs><radialGradient id="' + id + 'g" cx="40%" cy="30%" r="80%"><stop offset="0" stop-color="#EBA673"/><stop offset=".55" stop-color="' + C.body + '"/><stop offset="1" stop-color="#A55526"/></radialGradient>' +
+    '<clipPath id="' + id + 'c"><circle cx="' + MK_EL[0] + '" cy="' + MK_EL[1] + '" r="12"/><circle cx="' + MK_ER[0] + '" cy="' + MK_ER[1] + '" r="12"/></clipPath></defs>' +
+    '<ellipse class="mk-shadow" cx="50" cy="95" rx="22" ry="3.2"/>' +
+    '<g class="mk-body">' +
+    '<path d="M26 31 L20 9 L31 19 L41 23 Z" fill="' + C.dark + '"/><path d="M74 31 L80 9 L69 19 L59 23 Z" fill="' + C.dark + '"/>' +
+    '<ellipse cx="50" cy="57" rx="34" ry="36" fill="url(#' + id + 'g)"/>' + wingL + wingR +
+    '<ellipse cx="50" cy="73" rx="19" ry="17" fill="' + C.light + '"/>' +
+    '<path d="M41 69 l3 3 3 -3 M53 69 l3 3 3 -3 M47 77 l3 3 3 -3" fill="none" stroke="#D99B6A" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>' +
+    '<ellipse cx="42" cy="25.5" rx="8" ry="3" fill="#FFFFFF" fill-opacity=".3" transform="rotate(-12 42 25.5)"/>' +
+    '<circle cx="' + MK_EL[0] + '" cy="' + MK_EL[1] + '" r="15.5" fill="' + C.mask + '"/><circle cx="' + MK_ER[0] + '" cy="' + MK_ER[1] + '" r="15.5" fill="' + C.mask + '"/>' +
+    '<g class="mk-eyes">' + f.eyes(id) + '</g>' + (f.beak || MK_BEAK) +
+    '<ellipse cx="42" cy="92.5" rx="5" ry="2.4" fill="' + C.beak + '"/><ellipse cx="58" cy="92.5" rx="5" ry="2.4" fill="' + C.beak + '"/>' +
+    '</g>' + (f.extra || '') + '</svg>';
 }
-const MK_EYE = (x, y, dx, dy, r) => '<ellipse cx="' + x + '" cy="' + y + '" rx="' + (r || 4.2) + '" ry="' + ((r || 4.2) * 1.25) + '" fill="#2B1D16"/><circle cx="' + (x + 1.3 + (dx || 0)) + '" cy="' + (y - 1.8 + (dy || 0)) + '" r="1.5" fill="#FFFFFF"/>';
-const MK_ARC_UP = x => '<path d="M' + (x - 5) + ' 51 q5 -6 10 0" fill="none" stroke="#2B1D16" stroke-width="2.6" stroke-linecap="round"/>';
-const MK_ARC_DN = x => '<path d="M' + (x - 5) + ' 50 q5 4.5 10 0" fill="none" stroke="#2B1D16" stroke-width="2.4" stroke-linecap="round"/>';
-const MK_MOUTH = d => '<path d="' + d + '" fill="none" stroke="#5E2418" stroke-width="2.4" stroke-linecap="round"/>';
+/* kleine Mike-Figur für leere Listen */
+const mikeEmpty = m => mikeSVG(m || 'wave', 'empty-mk bob');
+const MK_BEAK = '<path d="M45 56 Q50 53.5 55 56 L50 65.5 Z" fill="' + MK_C.beak + '"/>';
+const MK_BEAK_OPEN = '<path d="M45.5 56 Q50 54 54.5 56 L50 60.5 Z" fill="' + MK_C.beak + '"/><path d="M46.5 60 Q50 68 53.5 60 Q50 62 46.5 60 Z" fill="#5E2418"/>';
+/* offenes Auge: Augapfel, Pupille (dx/dy verschoben), Lid oben (yl/yr = Lidkante links/rechts relativ zur Augenmitte, null = kein Lid) */
+const MK_OPEN = ([cx, cy], o) => { o = o || {}; const r = o.r || 5.5, px = cx + (o.dx || 0), py = cy + (o.dy || 0);
+  return '<circle cx="' + cx + '" cy="' + cy + '" r="12" fill="' + MK_C.eye + '"/><circle cx="' + px + '" cy="' + py + '" r="' + r + '" fill="' + MK_C.ink + '"/><circle cx="' + (px + r * .35) + '" cy="' + (py - r * .4) + '" r="' + Math.max(1.3, r * .32) + '" fill="#FFFFFF"/>'; };
+const MK_LID = (id, [cx, cy], yl, yr) => { const ym = (yl + yr) / 2 + 2;
+  return '<g clip-path="url(#' + id + 'c)"><path d="M' + (cx - 13) + ' ' + (cy + yl) + ' Q' + cx + ' ' + (cy + ym) + ' ' + (cx + 13) + ' ' + (cy + yr) + ' L' + (cx + 13) + ' ' + (cy - 14) + ' L' + (cx - 13) + ' ' + (cy - 14) + ' Z" fill="' + MK_C.lid + '"/>' +
+    '<path d="M' + (cx - 13) + ' ' + (cy + yl) + ' Q' + cx + ' ' + (cy + ym) + ' ' + (cx + 13) + ' ' + (cy + yr) + '" fill="none" stroke="' + MK_C.lidline + '" stroke-width="2.2" stroke-linecap="round"/></g>'; };
+const MK_HAPPY = ([cx, cy]) => '<path d="M' + (cx - 8) + ' ' + (cy + 3) + ' Q' + cx + ' ' + (cy - 7) + ' ' + (cx + 8) + ' ' + (cy + 3) + '" fill="none" stroke="' + MK_C.ink + '" stroke-width="3.2" stroke-linecap="round"/>';
+const MK_SHUT = ([cx, cy]) => '<path d="M' + (cx - 8) + ' ' + (cy - 1) + ' Q' + cx + ' ' + (cy + 6) + ' ' + (cx + 8) + ' ' + (cy - 1) + '" fill="none" stroke="' + MK_C.ink + '" stroke-width="3" stroke-linecap="round"/>';
+const MK_SPARK = (x, y, s) => '<path class="mk-spark" d="M' + x + ' ' + (y - 6 * s) + ' l' + 2 * s + ' ' + 4 * s + ' ' + 4 * s + ' ' + 2 * s + ' -' + 4 * s + ' ' + 2 * s + ' -' + 2 * s + ' ' + 4 * s + ' -' + 2 * s + ' -' + 4 * s + ' -' + 4 * s + ' -' + 2 * s + ' ' + 4 * s + ' -' + 2 * s + 'z" fill="#F2C14E"/>';
 const MIKE_FACE = {
-  neutral:{eyes:MK_EYE(40, 50) + MK_EYE(60, 50), mouth:MK_MOUTH('M45 64 q5 3.5 10 0')},
-  happy:{eyes:MK_ARC_UP(40) + MK_ARC_UP(60), mouth:'<path d="M41.5 61.5 q8.5 11 17 0 z" fill="#5E2418"/><path d="M45.5 66.5 q4.5 3.5 9 0" fill="#E9796B"/>',
-    extra:'<path class="mk-spark" d="M84 18 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2z" fill="#F2C14E"/>'},
-  proud:{eyes:MK_ARC_UP(40) + MK_ARC_UP(60), mouth:'<path d="M40.5 61 q9.5 12 19 0 z" fill="#5E2418"/><path d="M45 66.5 q5 4 10 0" fill="#E9796B"/>',
-    extra:'<g class="mk-confetti"><rect x="10" y="20" width="5" height="3" rx="1" fill="#7F9FEA" transform="rotate(-20 12 21)"/><rect x="84" y="28" width="5" height="3" rx="1" fill="#EE7CA2" transform="rotate(25 86 29)"/><circle cx="18" cy="40" r="2" fill="#F2C14E"/><circle cx="88" cy="48" r="2" fill="#5BC2A9"/><rect x="76" y="10" width="4" height="3" rx="1" fill="#F2C14E" transform="rotate(15 78 11)"/><rect x="20" y="8" width="4" height="3" rx="1" fill="#5BC2A9" transform="rotate(-35 22 9)"/></g>'},
-  wink:{eyes:MK_EYE(40, 50) + MK_ARC_UP(60), mouth:MK_MOUTH('M44 63 q6.5 5 12.5 -1')},
-  worried:{brows:'<path d="M34 42 L45 39.5 M66 42 L55 39.5" stroke="#2B1D16" stroke-width="2.2" stroke-linecap="round"/>', eyes:MK_EYE(40, 50.5) + MK_EYE(60, 50.5), mouth:MK_MOUTH('M44 66.5 q6 -4.5 12 0'),
-    extra:'<path class="mk-drop" d="M85 30 q-5 8 0 11 q5 -3 0 -11z" fill="#8CC8F0"/>'},
-  shocked:{brows:'<path d="M34 38.5 q5 -3 10 -1 M56 37.5 q5 -2 10 1" fill="none" stroke="#2B1D16" stroke-width="2.2" stroke-linecap="round"/>', eyes:MK_EYE(40, 50, 0, 0, 5) + MK_EYE(60, 50, 0, 0, 5), mouth:'<ellipse cx="50" cy="66.5" rx="4.2" ry="5.2" fill="#5E2418"/>'},
-  thinking:{eyes:MK_EYE(41, 49, 1.2, -1.4) + MK_EYE(61, 49, 1.2, -1.4), mouth:MK_MOUTH('M46 65 q4 -1 9 1'),
-    extra:'<g class="mk-dots"><circle cx="78" cy="22" r="2.6" fill="currentColor"/><circle cx="86" cy="16" r="3.2" fill="currentColor"/><circle cx="94" cy="9" r="3.8" fill="currentColor"/></g>'},
-  sleepy:{eyes:MK_ARC_DN(40) + MK_ARC_DN(60), mouth:'<circle cx="50" cy="65" r="2.4" fill="#5E2418"/>',
-    extra:'<text class="mk-z" x="78" y="26" font-size="15" font-weight="700" fill="currentColor">z</text><text class="mk-z" x="88" y="14" font-size="11" font-weight="700" fill="currentColor">z</text>'},
+  neutral:{eyes:id => MK_OPEN(MK_EL, {dy:1}) + MK_OPEN(MK_ER, {dy:1}) + MK_LID(id, MK_EL, -5, -5) + MK_LID(id, MK_ER, -5, -5)},
+  happy:{eyes:() => MK_HAPPY(MK_EL) + MK_HAPPY(MK_ER), beak:MK_BEAK_OPEN, extra:MK_SPARK(88, 22, 1)},
+  proud:{eyes:() => MK_HAPPY(MK_EL) + MK_HAPPY(MK_ER), beak:MK_BEAK_OPEN,
+    extra:'<g class="mk-confetti"><rect x="6" y="22" width="5" height="3" rx="1" fill="#7F9FEA" transform="rotate(-20 8 23)"/><rect x="88" y="32" width="5" height="3" rx="1" fill="#EE7CA2" transform="rotate(25 90 33)"/><circle cx="10" cy="44" r="2" fill="#F2C14E"/><circle cx="92" cy="52" r="2" fill="#5BC2A9"/><rect x="86" y="8" width="4" height="3" rx="1" fill="#F2C14E" transform="rotate(15 88 9)"/><rect x="8" y="6" width="4" height="3" rx="1" fill="#5BC2A9" transform="rotate(-35 10 7)"/></g>'},
+  cool:{eyes:() => '<path d="M21 39.5 L79 39.5" stroke="#1E1A1F" stroke-width="3" stroke-linecap="round"/><rect x="23" y="38" width="25.5" height="17" rx="8" fill="#1E1A1F"/><rect x="51.5" y="38" width="25.5" height="17" rx="8" fill="#1E1A1F"/>' +
+    '<path d="M28 42.5 L35 42.5 M56.5 42.5 L63.5 42.5" stroke="#77727F" stroke-width="2.2" stroke-linecap="round"/>', extra:MK_SPARK(86, 20, .8)},
+  wave:{wave:true, eyes:id => MK_OPEN(MK_EL, {dx:1}) + MK_OPEN(MK_ER, {dx:1}) + MK_LID(id, MK_EL, -8, -8) + MK_LID(id, MK_ER, -8, -8), beak:MK_BEAK_OPEN},
+  wink:{eyes:id => MK_OPEN(MK_EL) + MK_LID(id, MK_EL, -5, -5) + MK_HAPPY(MK_ER)},
+  worried:{eyes:id => MK_OPEN(MK_EL, {dy:2.5}) + MK_OPEN(MK_ER, {dy:2.5}) + MK_LID(id, MK_EL, -1, -9) + MK_LID(id, MK_ER, -9, -1),
+    extra:'<path class="mk-drop" d="M88 28 q-5 8 0 11 q5 -3 0 -11z" fill="#8CC8F0"/>'},
+  shocked:{eyes:() => MK_OPEN(MK_EL, {r:3.6}) + MK_OPEN(MK_ER, {r:3.6}), beak:MK_BEAK_OPEN},
+  thinking:{eyes:id => MK_OPEN(MK_EL, {dx:3, dy:-1}) + MK_OPEN(MK_ER, {dx:3, dy:-1}) + MK_LID(id, MK_EL, -11, -11) + MK_LID(id, MK_ER, -6, -4),
+    extra:'<g class="mk-dots"><circle cx="82" cy="24" r="2.4" fill="currentColor"/><circle cx="89" cy="16" r="3" fill="currentColor"/><circle cx="96" cy="8" r="3.4" fill="currentColor"/></g>'},
+  sleepy:{eyes:() => MK_SHUT(MK_EL) + MK_SHUT(MK_ER),
+    extra:'<text class="mk-z" x="80" y="26" font-size="15" font-weight="700" fill="currentColor">z</text><text class="mk-z" x="90" y="14" font-size="11" font-weight="700" fill="currentColor">z</text>'},
 };
 
 /* ---------- Stimmung: aus der Lage im laufenden Monat, ganz lokal ---------- */
@@ -90,10 +110,10 @@ function mikeTips(){
   { const d = mikeDay();
     if (d && d.perDay <= 0) tips.push({prio:88, mood:'shocked', text:'Das Budget für diesen Monat ist ohne Fixkosten aufgebraucht. Ab jetzt zählt jeder Euro.', acts:[{label:'Budgets', act:'tab', data:{tab:'budgets'}}]});
     else if (d && d.left < 0) tips.push({prio:55, mood:'worried', text:'Heute bist du ' + money0(-d.left) + ' über dem Tagesbudget. Morgen etwas ruhiger, dann passt es wieder.', acts:[]});
-    else if (d && tips.length === 0) tips.push({prio:20, mood:d.left >= d.perDay * 0.5 ? 'proud' : 'happy', text:'Alles im Plan. Heute sind noch <b>' + money0(d.left) + '</b> frei.', acts:[]}); }
+    else if (d && tips.length === 0) tips.push({prio:20, mood:d.left >= d.perDay * 0.5 ? 'cool' : 'happy', text:'Alles im Plan. Heute sind noch <b>' + money0(d.left) + '</b> frei.', acts:[]}); }
   tips.sort((a, b) => b.prio - a.prio);
   for (const x of tips) out.push(x);
-  if (!out.length) out.push({mood:'happy', text:S.entries.size ? 'Alles ruhig. Erfass einfach weiter – oder sag mir kurz, was du ausgegeben hast.' : 'Servus, ich bin Mike. Sag mir einfach, was du ausgegeben hast, z. B. „12,50 Bäckerei“.', acts:[]});
+  if (!out.length) out.push({mood:S.entries.size ? 'happy' : 'wave', text:S.entries.size ? 'Alles ruhig. Erfass einfach weiter – oder sag mir kurz, was du ausgegeben hast.' : 'Servus, ich bin Mike. Sag mir einfach, was du ausgegeben hast, z. B. „12,50 Bäckerei“.', acts:[]});
   return out;
 }
 function mikeCard(){
@@ -243,7 +263,7 @@ function openMikeClose(k){
   if (r.over.length) say.push('Drüber: ' + r.over.map(o => '<b>' + esc(o.c.name) + '</b> +' + money0(o.d) + (o.top ? ' (größter Posten ' + esc(o.top.merchant || '–') + ' ' + money0(o.top.amount) + ')' : '')).join(', ') + '. Waren das Ausreißer oder wird das öfter so sein?');
   if (r.under.length) say.push('Drunter: ' + r.under.map(o => esc(o.c.name) + ' ' + money0(o.d)).join(', ') + '.');
   const props = r.props.map((p, i) => '<label class="row tpick"><input type="checkbox" data-cp="' + i + '" checked><span class="row-main"><span class="row-title">' + esc(catById(p.category).name) + ': ' + money0(p.was) + ' → ' + money0(p.amount) + '</span><span class="row-sub">' + esc(p.why) + '</span></span></label>').join('');
-  openSheet('Monatsabschluss ' + mon, '<div class="mike-head">' + mikeSVG(good ? 'proud' : r.tb ? 'worried' : 'neutral', 'bob') + '<div><span>Ich hab den ' + esc(mon) + ' für dich durchgerechnet.</span></div></div>' +
+  openSheet('Monatsabschluss ' + mon, '<div class="mike-head">' + mikeSVG(good ? 'cool' : r.tb ? 'worried' : 'neutral', 'bob') + '<div><span>Ich hab den ' + esc(mon) + ' für dich durchgerechnet.</span></div></div>' +
     '<div class="chat" id="mcLog">' + say.map(t => '<div class="msg ai"><p>' + t + '</p></div>').join('') +
     (props ? '<div class="msg ai"><p>Mein Vorschlag für die Budgets ab <b>' + esc(monthLabel(r.from)) + '</b>. Der ' + esc(mon) + ' bleibt, wie er war.</p></div></div><div class="list">' + props + '</div><button class="btn primary" id="mc-go">Ausgewählte übernehmen</button>'
       : '<div class="msg ai"><p>Dein Plan passt, ich würde nichts ändern.</p></div></div>') +

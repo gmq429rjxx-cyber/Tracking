@@ -486,3 +486,8 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 .mike-priv summary::after{content:" ›"}
 .mike-priv[open] summary{margin-bottom:4px}
 .mike-new{align-self:flex-start;font-size:13.5px}
+/* Mike als Eule: leere Listen, Winken */
+.mike.empty-mk{width:76px;height:76px;margin-bottom:-4px}
+.mike.mk-wave .mk-wing{transform-box:view-box;transform-origin:72px 54px;animation:mk-wave 1.8s ease-in-out infinite}
+@keyframes mk-wave{0%,60%,100%{transform:rotate(0)}70%{transform:rotate(-14deg)}80%{transform:rotate(6deg)}90%{transform:rotate(-10deg)}}
+@media (prefers-reduced-motion: reduce){.mike.mk-wave .mk-wing{animation:none}}

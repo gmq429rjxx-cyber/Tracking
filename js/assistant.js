@@ -160,7 +160,7 @@ const AI_SUGG = ['Wie viel haben wir gespart?', 'Wo können wir sparen?', 'Was k
 function openAssistant(say, ask){
   const hasKey = !!SET.apiKey, mood = mikeMood();
   const SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-  const head = '<div class="mike-hello">' + mikeSVG('happy', 'bob') + '<div class="msg ai">' + (hasKey ? '<p>Servus! Frag mich zu deinem Geld – oder sag mir einfach, was du ausgegeben hast, z. B. <b>„45 Tanken gestern“</b>.</p>' : '<p>Servus! Sag mir, was du ausgegeben hast, z. B. <b>„12,50 Bäckerei gestern“</b>. Ich buche es für dich.</p>') + '</div></div>';
+  const head = '<div class="mike-hello">' + mikeSVG('wave', 'bob') + '<div class="msg ai">' + (hasKey ? '<p>Servus! Frag mich zu deinem Geld – oder sag mir einfach, was du ausgegeben hast, z. B. <b>„45 Tanken gestern“</b>.</p>' : '<p>Servus! Sag mir, was du ausgegeben hast, z. B. <b>„12,50 Bäckerei gestern“</b>. Ich buche es für dich.</p>') + '</div></div>';
   const bubble = m => m.role === 'user' ? '<div class="msg me">' + esc(m.text) + '</div>' : '<div class="msg ai">' + aiFormat(m.text) + (m.used && m.used.length ? '<div class="msg-src">Abgerufen: ' + esc([...new Set(m.used)].join(' · ')) + '</div>' : '') + '</div>';
   /* Buchungsvorschau im Verlauf: Buchen speichert sofort, Ändern öffnet das Formular */
   const preview = (log, q) => {
@@ -168,7 +168,7 @@ function openAssistant(say, ask){
     const id = 'mkb' + newId();
     log.insertAdjacentHTML('beforeend', '<div class="msg me">' + esc(q) + '</div>' + mikePreview(p, id));
     const box = document.getElementById(id);
-    box.querySelector('[data-mk-book]').onclick = async () => { await mikeBook(p); box.querySelector('.mike-acts').outerHTML = '<div class="note" style="margin-top:6px">Gebucht ✓</div>'; toast('Gebucht'); };
+    box.querySelector('[data-mk-book]').onclick = async () => { await mikeBook(p); box.querySelector('.mike-acts').outerHTML = '<div class="note mk-done" style="margin-top:6px">' + mikeSVG('proud', 'tiny') + ' Gebucht ✓</div>'; toast('Gebucht'); };
     box.querySelector('[data-mk-edit]').onclick = () => openEntry(null, Object.assign({}, p));
     box.scrollIntoView({block:'end', behavior:'smooth'});
     return true;

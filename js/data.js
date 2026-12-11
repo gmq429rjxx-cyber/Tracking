@@ -234,7 +234,7 @@ function viewFixed(){
   const rules = S.profile.recurring.slice();
   let h = '<div class="monthbar"><h1>Fixkosten</h1><button class="btn small" data-act="rec-add">' + ICON.plus + 'Dauerauftrag</button></div><div style="display:flex;flex-direction:column;gap:18px">';
   h += subsSection();
-  if (!rules.length) return h + '<div class="list"><div class="empty"><strong>Noch keine Daueraufträge</strong><span>Kredit, Miete, Abos oder Gehalt einmal anlegen. Sie werden dann am Fälligkeitstag automatisch gebucht.</span><button class="btn small primary" data-act="rec-add">Ersten Dauerauftrag anlegen</button></div></div></div>';
+  if (!rules.length) return h + '<div class="list"><div class="empty">' + mikeEmpty('wave') + '<strong>Noch keine Daueraufträge</strong><span>Kredit, Miete, Abos oder Gehalt einmal anlegen. Sie werden dann am Fälligkeitstag automatisch gebucht.</span><button class="btn small primary" data-act="rec-add">Ersten Dauerauftrag anlegen</button></div></div></div>';
   const fs = fixedSums();
   h += '<section class="hero"><div><div class="eyebrow">Fixkosten pro Monat</div><div class="big">' + money(fs.exp) + '</div></div><div class="kv"><div><span>Pro Jahr</span><strong>' + money0(fs.exp * 12) + '</strong></div><div><span>Fixe Einnahmen</span><strong class="pos">' + money0(fs.inc) + '</strong></div><div><span>Bleibt frei</span><strong class="' + (fs.inc - fs.exp < 0 ? 'badtxt' : '') + '">' + money0(fs.inc - fs.exp) + '</strong></div></div><p class="note" style="margin:0">Vierteljährliche und jährliche Beträge sind auf den Monat umgerechnet.</p></section>';
   const up = [];
