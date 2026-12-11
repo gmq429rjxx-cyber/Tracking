@@ -494,9 +494,3 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 .goal-calc{display:flex;flex-direction:column;gap:12px;background:var(--surface-2);border-radius:var(--r-md);padding:14px;margin-bottom:16px}
 .goal-calc input[type=range]{width:100%;accent-color:var(--accent)}
 .goal-calc .mike-head span b{display:inline;font-family:inherit;font-size:inherit}
-/* Vorlesen */
-.mike-tools{display:flex;justify-content:space-between;align-items:center;gap:12px}
-.mike-tools .linkbtn{display:inline-flex;align-items:center;gap:6px;font-size:13.5px}
-.mike-tools .linkbtn svg{width:16px;height:16px}
-.mike-tools .mike-new{margin-left:auto}
-#chatSpk[aria-pressed=true]{color:var(--accent)}

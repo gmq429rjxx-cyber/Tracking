@@ -969,18 +969,6 @@ async function addEntry({amount, merchant, cat, card}){
     const after = await page.evaluate(() => mikeOdd().map(t => t.key).join());
     ok(!/dup:/.test(after) && /high:big/.test(after), 'nach Passt so: ' + after);
   });
-  await test('Mike liest vor: Schalter im Chat, Antwort wird vorgelesen', async () => {
-    await fresh();
-    await page.evaluate(() => { window.__said = []; window.SpeechSynthesisUtterance = class { constructor(t){ this.text = t; } }; Object.defineProperty(window, 'speechSynthesis', {configurable:true, value:{speak:u => window.__said.push(u.text), cancel(){}, getVoices(){ return []; }}}); });
-    await page.evaluate(() => { SET.apiKey = 'sk-ant-test-0000000000000000000000'; openAssistant(); }); await page.waitForTimeout(300);
-    ok(!(await page.$('.composer .mic')), 'Mikrofon sollte weg sein');
-    ok(/Vorlesen aus/.test(await page.innerText('#chatSpk')), 'Vorlesen-Schalter');
-    await page.click('#chatSpk'); await page.waitForTimeout(100);
-    await page.fill('#chatIn', 'Was kosten unsere Abos'); await page.click('#chatGo'); await page.waitForTimeout(900);
-    const said = await page.evaluate(() => window.__said.join(' | '));
-    ok(/Servus/.test(said) && said.split(' | ').length >= 2, 'vorgelesen: ' + said);
-    ok(await page.evaluate(() => SET.mikeSpeak === true), 'Einstellung nicht gesetzt');
-  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);

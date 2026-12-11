@@ -92,7 +92,7 @@ async function init(){
     const [p, set, list] = await Promise.all([kvGet('profile'), kvGet('settings'), tx('entries', 'readonly', s => s.getAll())]);
     S.profile = normalizeProfile(p || defaultProfile());
     if (!p) await kvSet('profile', clean(S.profile));
-    Object.assign(SET, set || {});
+    Object.assign(SET, set || {}); delete SET.mikeSpeak;   // Vorlesen gab es nur kurz
     S.canScan = !!SET.apiKey;
     S.entries = new Map((list || []).map(e => [e.id, e]));
     S.mode = 'local'; S.ready = true;
