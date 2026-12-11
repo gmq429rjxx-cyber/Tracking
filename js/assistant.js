@@ -161,32 +161,8 @@ function aiFormat(t){
   }
   return h + (inList ? '</ul>' : '');
 }
-/* ---------- Sprache: Diktat über die Spracherkennung von iOS (Apple), Vorlesen über die iOS-Stimme (offline) ---------- */
-const MIC_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+/* ---------- Vorlesen über die iOS-Stimme (offline) ---------- */
 const SPK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
-let micBroken = false;
-const micAvail = () => !micBroken && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-const micBtn = () => micAvail() ? '<button class="mic" type="button" aria-label="Sprechen" aria-pressed="false">' + MIC_SVG + '</button>' : '';
-/* Mikrofon-Knopf: zuhören, Text ins Feld schreiben, danach automatisch senden */
-function mikeMic(root, inp, done){
-  const b = root.querySelector('.composer .mic'); if (!b) return;
-  let rec = null;
-  b.onclick = () => {
-    if (rec) { rec.stop(); return; }
-    const R = window.SpeechRecognition || window.webkitSpeechRecognition;
-    try { rec = new R(); } catch (_) { rec = null; b.remove(); return; }
-    rec.lang = 'de-AT'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-    let txt = '', failed = false;
-    rec.onresult = ev => { txt = [...ev.results].map(r => r[0].transcript).join(' ').trim(); inp.value = txt; inp.dispatchEvent(new Event('input')); };
-    rec.onerror = ev => { failed = true;
-      if (ev.error === 'not-allowed' || ev.error === 'service-not-allowed') { micBroken = true; b.remove(); toast('Spracheingabe ist hier gesperrt. Nimm das Mikrofon auf der Tastatur.'); }
-      else if (ev.error === 'no-speech') toast('Nichts gehört. Noch einmal?');
-      else if (ev.error !== 'aborted') toast('Spracheingabe hat nicht geklappt.'); };
-    rec.onend = () => { b.classList.remove('on'); b.setAttribute('aria-pressed', 'false'); rec = null; if (!failed && txt) done(txt); };
-    b.classList.add('on'); b.setAttribute('aria-pressed', 'true');
-    try { rec.start(); } catch (_) { b.classList.remove('on'); rec = null; }
-  };
-}
 /* Vorlesen: nur wenn eingeschaltet, deutsche iOS-Stimme, läuft auf dem iPhone */
 function mikeSpeak(html){
   if (!SET.mikeSpeak || !window.speechSynthesis) return;
@@ -214,21 +190,20 @@ function openAssistant(say, ask){
   };
   if (!hasKey) {
     openSheet('Mike', head + '<div class="chat" id="mkLog"></div>' +
-      '<form class="composer" id="mkForm"><textarea id="mkIn" rows="1" maxlength="120" placeholder="Was hast du ausgegeben?" aria-label="Was hast du ausgegeben?"></textarea>' + micBtn() + '<button class="send" type="submit" aria-label="Senden">' + SEND + '</button></form>' +
+      '<form class="composer" id="mkForm"><textarea id="mkIn" rows="1" maxlength="120" placeholder="Was hast du ausgegeben?" aria-label="Was hast du ausgegeben?"></textarea><button class="send" type="submit" aria-label="Senden">' + SEND + '</button></form>' +
       '<p class="mike-priv">Erfassen läuft nur auf dem iPhone. Für Fragen an Mike braucht es deinen API-Key. <button class="linkbtn" data-act="settings">Hinterlegen</button></p>',
       root => { const inp = $('#mkIn', root), log = $('#mkLog', root);
         const go = () => { const q = inp.value.trim(); if (!q) return; if (!preview(log, q)) log.insertAdjacentHTML('beforeend', '<div class="msg ai">Ich finde keinen Betrag. Schreib z. B. „45 Tanken gestern“.</div>'); inp.value = ''; };
         $('#mkForm', root).addEventListener('submit', ev => { ev.preventDefault(); go(); });
         inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); go(); } });
-        mikeMic(root, inp, () => go());
         if (say) setTimeout(() => inp.focus(), 250); });
     return;
   }
   const shown = aiLog;
   openSheet('Mike', head + '<div class="chat" id="chatLog">' + shown.map(bubble).join('') + '</div>' +
     '<div class="chips sugg" id="chatSugg"' + (shown.length || say ? ' hidden' : '') + '>' + AI_SUGG.map(s => '<button type="button" class="qchip" data-q="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>' +
-    '<form class="composer" id="chatForm"><textarea id="chatIn" rows="1" maxlength="500" placeholder="Nachricht an Mike" aria-label="Nachricht an Mike"></textarea>' + micBtn() + '<button class="send" type="submit" id="chatGo" aria-label="Senden">' + SEND + '</button></form>' +
-    '<details class="mike-priv"><summary>Was sieht Mike?' + (shown.length ? '' : '') + '</summary>Buchungen wie „45 Tanken gestern“ erkennt Mike auf dem iPhone, ohne Internet. Fragen beantwortet er mit Claude über deinen API-Key. Abgerufen wird nur, was die Frage braucht: Summen, Buchungen mit Datum, Betrag, Kategorie und Händler, Beleg-Artikel. Notizen, Personen, Karten und Kontonummern bleiben auf dem iPhone. Der Mikrofon-Knopf nutzt die Spracherkennung von Apple, Vorlesen die iOS-Stimme auf dem iPhone. Ändern kann er nur, was du bestätigst.</details>' +
+    '<form class="composer" id="chatForm"><textarea id="chatIn" rows="1" maxlength="500" placeholder="Nachricht an Mike" aria-label="Nachricht an Mike"></textarea><button class="send" type="submit" id="chatGo" aria-label="Senden">' + SEND + '</button></form>' +
+    '<details class="mike-priv"><summary>Was sieht Mike?' + (shown.length ? '' : '') + '</summary>Buchungen wie „45 Tanken gestern“ erkennt Mike auf dem iPhone, ohne Internet. Fragen beantwortet er mit Claude über deinen API-Key. Abgerufen wird nur, was die Frage braucht: Summen, Buchungen mit Datum, Betrag, Kategorie und Händler, Beleg-Artikel. Notizen, Personen, Karten und Kontonummern bleiben auf dem iPhone. Vorlesen nutzt die iOS-Stimme auf dem iPhone. Ändern kann er nur, was du bestätigst.</details>' +
     '<div class="mike-tools"><button type="button" class="linkbtn" id="chatSpk" aria-pressed="' + (SET.mikeSpeak ? 'true' : 'false') + '">' + SPK_SVG + '<span>Vorlesen ' + (SET.mikeSpeak ? 'an' : 'aus') + '</span></button>' +
     (shown.length ? '<button type="button" class="linkbtn mike-new" id="chatNew">Neues Gespräch</button>' : '') + '</div>',
     root => {
@@ -256,7 +231,6 @@ function openAssistant(say, ask){
       inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(inp.value); } });
       inp.addEventListener('input', () => { inp.style.height = 'auto'; inp.style.height = Math.min(120, inp.scrollHeight) + 'px'; });
       $('#chatSugg', root).addEventListener('click', ev => { const b = ev.target.closest('[data-q]'); if (b) send(b.dataset.q); });
-      mikeMic(root, inp, t => send(t));
       const sp = $('#chatSpk', root); sp.onclick = () => { SET.mikeSpeak = !SET.mikeSpeak; saveSettings(); sp.setAttribute('aria-pressed', SET.mikeSpeak ? 'true' : 'false'); sp.querySelector('span').textContent = 'Vorlesen ' + (SET.mikeSpeak ? 'an' : 'aus'); if (!SET.mikeSpeak && window.speechSynthesis) speechSynthesis.cancel(); else mikeSpeak('Servus, ich lese dir meine Antworten vor.'); };
       const nb = $('#chatNew', root); if (nb) nb.addEventListener('click', () => { aiChat = []; aiLog = []; openAssistant(); });
       if (say) setTimeout(() => inp.focus(), 250);

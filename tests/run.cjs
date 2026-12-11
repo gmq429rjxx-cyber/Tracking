@@ -969,18 +969,14 @@ async function addEntry({amount, merchant, cat, card}){
     const after = await page.evaluate(() => mikeOdd().map(t => t.key).join());
     ok(!/dup:/.test(after) && /high:big/.test(after), 'nach Passt so: ' + after);
   });
-  await test('Mike hört zu und liest vor: Mikrofon füllt und sendet, Vorlesen schaltbar', async () => {
+  await test('Mike liest vor: Schalter im Chat, Antwort wird vorgelesen', async () => {
     await fresh();
-    await page.evaluate(() => { window.__said = []; window.SpeechRecognition = window.webkitSpeechRecognition = class { start(){ setTimeout(() => { this.onresult && this.onresult({results:[[{transcript:window.__say}]]}); this.onend && this.onend(); }, 30); } stop(){ this.onend && this.onend(); } };
-      try { speechSynthesis.speak = u => window.__said.push(u.text); speechSynthesis.cancel = () => {}; } catch (_) {} });
-    await page.evaluate(() => { window.__say = '19,90 Kino gestern'; openAssistant(); }); await page.waitForTimeout(300);
-    ok(await page.$('#mkForm .mic'), 'Mikrofon fehlt ohne Key');
-    await page.click('#mkForm .mic'); await page.waitForTimeout(300);
-    ok(/Ausgabe €\s?19,90/.test(await page.innerText('#sheetBody')), 'Diktat → Vorschau fehlt');
-    await page.evaluate(() => { SET.apiKey = 'sk-ant-test-0000000000000000000000'; window.__say = 'Was kosten unsere Abos'; openAssistant(); }); await page.waitForTimeout(300);
+    await page.evaluate(() => { window.__said = []; try { speechSynthesis.speak = u => window.__said.push(u.text); speechSynthesis.cancel = () => {}; } catch (_) {} });
+    await page.evaluate(() => { SET.apiKey = 'sk-ant-test-0000000000000000000000'; openAssistant(); }); await page.waitForTimeout(300);
+    ok(!(await page.$('.composer .mic')), 'Mikrofon sollte weg sein');
     ok(/Vorlesen aus/.test(await page.innerText('#chatSpk')), 'Vorlesen-Schalter');
     await page.click('#chatSpk'); await page.waitForTimeout(100);
-    await page.click('#chatForm .mic'); await page.waitForTimeout(900);
+    await page.fill('#chatIn', 'Was kosten unsere Abos'); await page.click('#chatGo'); await page.waitForTimeout(900);
     const said = await page.evaluate(() => window.__said.join(' | '));
     ok(/Servus/.test(said) && said.split(' | ').length >= 2, 'vorgelesen: ' + said);
     ok(await page.evaluate(() => SET.mikeSpeak === true), 'Einstellung nicht gesetzt');
