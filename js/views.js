@@ -12,7 +12,9 @@ function render(){
   }
   if (S.updateReady) b.unshift('<div class="banner" style="background:var(--accent-soft)"><b style="color:var(--accent)">Update</b><span>Eine neue Version ist da. <button class="linkbtn" data-act="reload">Jetzt neu laden</button></span></div>');
   $('#banners').innerHTML = b.join('');
-  $('#tabs').innerHTML = TABS.map(([id, label, ic]) => id === '__add' ? '<button class="tab tab-add" data-act="add" aria-label="Eintrag erfassen"><span class="plus">' + ICON.plus + '</span></button>' : '<button class="tab" data-act="tab" data-tab="' + id + '"' + (S.tab === id ? ' aria-current="page"' : '') + '>' + ICON[ic] + '<span>' + label + '</span></button>').join('');
+  $('#tabs').innerHTML = '<div class="pill">' + TABS.filter(t => t[0] !== '__add').map(([id, label, ic]) => '<button class="tab" data-act="tab" data-tab="' + id + '"' + (S.tab === id ? ' aria-current="page"' : '') + ' aria-label="' + label + '">' + ICON[ic] + '<span>' + label + '</span></button>').join('') + '</div>' +
+    '<button class="tab tab-add" data-act="add" aria-label="Eintrag erfassen"><span class="plus">' + ICON.plus + '</span></button>';
+  { const ab = $('#aiBtn'), md = S.ready ? mikeMood() : 'neutral'; if (ab && ab.dataset.mood !== md) { ab.dataset.mood = md; ab.innerHTML = mikeSVG(md, 'mini'); } }
   const v = $('#view');
   if (S.tab === 'eintraege') renderEntries(v);
   else { v.dataset.shell = ''; v.innerHTML = ({uebersicht:viewOverview, budgets:viewBudgets, karten:viewCards, statistik:viewStats, fixkosten:viewFixed}[S.tab] || viewOverview)(); }
@@ -43,6 +45,24 @@ const byDateDesc = (a, b) => (b.date || '').localeCompare(a.date || '') || (b.cr
 
 function collapsed(k){ try { return (localStorage.getItem('kb-coll') || '').split(',').includes(k); } catch (_) { return false; } }
 function toggleCollapsed(k){ try { const l = (localStorage.getItem('kb-coll') || '').split(',').filter(Boolean); const i = l.indexOf(k); if (i >= 0) l.splice(i, 1); else l.push(k); localStorage.setItem('kb-coll', l.join(',')); } catch (_) {} }
+/* Diese Woche gegen letzte Woche: laufende Summe der Ausgaben ohne Fixkosten und Sparen */
+function weekCard(){
+  const t = today(), wd = (parseISO(t).getDay() + 6) % 7, mon = addDays(t, -wd), pmon = addDays(mon, -7);
+  const fixed = new Set(cats().filter(c => c.kind === 'expense' && (c.saving || isFixedCat(c))).map(c => c.id));
+  const dayExp = d => { let v = 0; for (const e of allEntries()) { if (e.date !== d || e.recurringId || e.type === 'transfer') continue; const sg = e.type === 'expense' ? 1 : isRefund(e) ? -1 : 0; if (!sg) continue; for (const [c, a] of catShares(e)) if (!fixed.has(c)) v += sg * a; } return v; };
+  const cum = (start, n) => { const o = []; let a = 0; for (let i = 0; i < n; i++) { a += dayExp(addDays(start, i)); o.push(Math.max(0, a)); } return o; };
+  const cur = cum(mon, wd + 1), prev = cum(pmon, 7), max = Math.max(1, ...cur, ...prev) * 1.1;
+  const W = 320, H = 110, X = i => (i / 6 * (W - 16) + 8).toFixed(1), Y = v => (H - 6 - v / max * (H - 16)).toFixed(1);
+  const line = l => l.map((v, i) => (i ? 'L' : 'M') + X(i) + ' ' + Y(v)).join(' ');
+  const diff = cur[wd] - prev[wd], dn = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][wd];
+  const sub = Math.abs(diff) < 100 ? 'Genau wie letzte Woche bis ' + dn : '<b>' + money0(Math.abs(diff)) + '</b> ' + (diff > 0 ? 'mehr' : 'weniger') + ' als letzte Woche bis ' + dn;
+  return '<section class="panel weekcard"><div class="block-head"><h3>Diese Woche</h3><strong class="num">' + money0(cur[wd]) + '</strong></div><p class="note" style="margin:0">' + sub + ' · ohne Fixkosten</p>' +
+    '<svg class="weekchart" viewBox="0 0 ' + W + ' ' + (H + 18) + '" role="img" aria-label="Ausgaben diese Woche ' + money0(cur[wd]) + ', letzte Woche ' + money0(prev[6]) + '">' +
+    '<path d="' + line(prev) + '" class="wk-prev"/>' +
+    '<path d="' + line(cur) + ' L' + X(wd) + ' ' + (H - 6) + ' L' + X(0) + ' ' + (H - 6) + ' Z" class="wk-area"/>' +
+    '<path d="' + line(cur) + '" class="wk-cur"/><line x1="' + X(wd) + '" x2="' + X(wd) + '" y1="' + Y(cur[wd]) + '" y2="' + (H - 6) + '" class="wk-now"/><circle cx="' + X(wd) + '" cy="' + Y(cur[wd]) + '" r="4.5" class="wk-dot"/>' +
+    ['M', 'D', 'M', 'D', 'F', 'S', 'S'].map((l, i) => '<text x="' + X(i) + '" y="' + (H + 14) + '" class="wk-lbl' + (i === wd ? ' on' : '') + '">' + l + '</text>').join('') + '</svg></section>';
+}
 function viewOverview(){
   const k = S.month, list = entriesIn(k), s = sums(list), pace = paceOf(k);
   const isCur = k === mkey(today());
@@ -61,8 +81,9 @@ function viewOverview(){
       : '<div><div class="eyebrow">' + (todayLeft >= 0 ? 'Heute noch verfügbar' : 'Heute über Tagesbudget') + '</div><div class="big' + (todayLeft < 0 ? ' badtxt' : '') + '">' + money(Math.abs(todayLeft)) + '</div><div class="note">Tagesbudget ' + money0(perDay) + ' bis Monatsende' + esc(db.hint) + '</div></div>';
   }
   const bsAll = tb ? budgetSpent(list) : 0;
-  h += '<section class="hero flat"><div class="hero-top">' + (dayH || '<div><div class="eyebrow">Ausgaben</div><div class="big">' + money(s.exp) + '</div></div>') + (tb ? budgetRing(bsAll, tb, isCur ? pace : null, budgetState(bsAll, tb, pace)) : '') + '</div>';
-  h += '<div class="kv">' + (dayH ? '<div><span>Ausgaben</span><strong>' + money(s.exp) + '</strong></div>' : '') + '<div><span>Einnahmen</span><strong class="pos">' + money(s.inc) + '</strong></div>' + (hasSav ? '<div><span>Gespart</span><strong class="' + (s.sav ? 'savtxt' : '') + '">' + money(s.sav) + '</strong></div>' : '') + (!dayH || !hasSav ? '<div><span>Saldo</span><strong class="' + (s.bal < 0 ? 'badtxt' : '') + '">' + money(s.bal) + '</strong></div>' : '') + (!dayH && !hasSav ? '<div><span>Ø pro Tag</span><strong>' + money(Math.round(s.exp / Math.max(1, daysGone))) + '</strong></div>' : '') + '</div>';
+  h += '<section class="hero flat center"><div class="hero-top">' + (dayH || '<div><div class="eyebrow">Ausgaben</div><div class="big">' + money(s.exp) + '</div></div>') + '</div>';
+  if (tb) { const st = budgetState(bsAll, tb, pace) || 'ok'; h += '<div class="hero-bar" role="img" aria-label="' + Math.round(bsAll / tb * 100) + ' Prozent des Budgets verbraucht"><span class="bar ' + st + '"><i style="width:' + Math.min(100, bsAll / tb * 100).toFixed(1) + '%"></i>' + (isCur && pace > 0 && pace < 1 ? '<em style="left:' + (pace * 100).toFixed(1) + '%"></em>' : '') + '</span><b>' + Math.round(bsAll / tb * 100) + ' %</b></div>'; }
+  h += '<div class="kv split">' + (dayH ? '<div><span>Ausgaben</span><strong>' + money(s.exp) + '</strong></div>' : '') + '<div><span>Einnahmen</span><strong class="pos">' + money(s.inc) + '</strong></div>' + (hasSav ? '<div><span>Gespart</span><strong class="' + (s.sav ? 'savtxt' : '') + '">' + money(s.sav) + '</strong></div>' : '') + (!dayH || !hasSav ? '<div><span>Saldo</span><strong class="' + (s.bal < 0 ? 'badtxt' : '') + '">' + money(s.bal) + '</strong></div>' : '') + (!dayH && !hasSav ? '<div><span>Ø pro Tag</span><strong>' + money(Math.round(s.exp / Math.max(1, daysGone))) + '</strong></div>' : '') + '</div>';
   if (tb) {
     /* Kurz: Ausgaben in Kategorien mit Monatsbudget gegen das Monatsbudget; was nicht mitzählt (Jahresbudget, ohne Budget), steht in Klammern */
     const left = tb - bsAll, out = [];
@@ -73,9 +94,11 @@ function viewOverview(){
     h += '<p class="note hero-foot">' + parts.join(' · ') + '</p>';
   }
   h += '</section>';
+  h += mikeCard();
   if (allEntries().some(e => e.example)) h += '<div class="exbar"><span>Beispieldaten sind aktiv.</span><button class="btn small" data-act="examples-remove">Entfernen</button></div>';
   h += '<div class="actions">' + (S.canScan ? '<button class="btn primary" data-act="scan">' + ICON.camera + 'Beleg</button>' : '<button class="btn" data-act="scan-info">' + ICON.camera + 'Beleg</button>') + '<button class="btn" data-act="bank">' + ICON.bank + 'Bank</button><button class="btn" data-act="inbox">' + ICON.wallet + 'Apple Pay</button></div>';
 
+  if (isCur) h += weekCard();
   if (isCur && daysGone <= 7 && entriesIn(addMonths(k, -1)).length && reviewSeen() !== addMonths(k, -1)) h += '<div class="list"><button class="row" data-act="review" data-k="' + esc(addMonths(k, -1)) + '"><span class="row-main"><span class="row-title">Rückblick ' + esc(monthLabel(addMonths(k, -1)).split(' ')[0]) + '</span><span class="row-sub">Plan und Ist, über Budget, wo das Geld hinging</span></span><span class="chev">' + ICON.right + '</span></button></div>';
   // Konten: aktueller Stand zuerst sichtbar
   h += '<section class="block"><div class="block-head"><h2>Konten</h2><button class="linkbtn" data-act="tab" data-tab="karten">Verwalten</button></div>';

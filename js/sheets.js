@@ -357,7 +357,7 @@ async function mergeDuplicate(a, b){
 function openEntry(id, preset){
   const e = id ? S.entries.get(id) : null;
   const draft = e ? clean(e) : {persons:personsFor(''), rep:preset && preset.rep, type:'expense', date:(S.month === mkey(today()) ? today() : S.month + '-01'), catId:'lebensmittel', cardId:lastCard.get() && cardById(lastCard.get()) ? lastCard.get() : ((S.profile.cards[0] || {}).id || '')};
-  if (!e && preset && preset.type) { for (const f of ['type', 'merchant', 'catId', 'cardId', 'toCardId', 'amount', 'persons']) if (preset[f] != null) draft[f] = preset[f]; if (draft.cardId && isInactive(cardById(draft.cardId))) draft.cardId = ''; }
+  if (!e && preset && preset.type) { for (const f of ['type', 'merchant', 'catId', 'cardId', 'toCardId', 'amount', 'persons', 'date']) if (preset[f] != null) draft[f] = preset[f]; if (draft.cardId && isInactive(cardById(draft.cardId))) draft.cardId = ''; }
   let top = '';
   if (!e) top = '<button class="btn" data-act="scan" style="width:100%">' + ICON.camera + 'Stattdessen Beleg scannen</button>';
   if (e && (hasBank(e) || hasBon(e) || e.source === 'applepay' || (e.ai && e.ai.status))) top = originHTML(e);

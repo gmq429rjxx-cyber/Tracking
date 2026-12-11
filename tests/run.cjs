@@ -878,6 +878,24 @@ async function addEntry({amount, merchant, cat, card}){
     const t = await page.innerText('#view');
     ok(/Sparquote 19 %/.test(t), 'Sparquote: ' + (t.match(/Sparquote \d+ %/) || ['fehlt'])[0]);
   });
+  await test('Mike: Karte in der Übersicht, Schnellerfassung per Text ohne API, Parser', async () => {
+    await fresh();
+    await seed(`(p, es) => { p.cards = [{id:'rv', name:'Revolut', kind:'debit', color:2}, {id:'gk', name:'Girokonto', kind:'debit', color:4}]; }`);
+    await go('uebersicht');
+    ok(await page.isVisible('.mike-card') && await page.isVisible('#aiBtn .mike'), 'Mike fehlt');
+    const r = await page.evaluate(() => { const y = addDays(today(), -1), tank = cats().find(c => c.kind === 'expense' && /tank|mobil/i.test(c.name + ' ' + c.id));
+      const a = mikeParse('45 Tanken gestern Revolut'), b = mikeParse('12,50 Bäckerei'), c = mikeParse('+300 Gehalt'), d = mikeParse('am 3.12. 20 € Billa bar');
+      return {a:[a.amount, a.date === y, a.cardId, a.catId === (tank || {}).id, a.type].join(), b:[b.amount, b.merchant, b.catId, b.type].join(), c:[c.type, c.amount].join(), d:[d.amount, d.date.slice(5), d.merchant].join(),
+        q:[mikeLooksLikeBooking('Wie viel habe ich im November ausgegeben?'), mikeLooksLikeBooking('45 Tanken gestern'), mikeLooksLikeBooking('Danke')].join()}; });
+    ok(r.a === '4500,true,rv,true,expense', 'a: ' + r.a); ok(r.b === '1250,Bäckerei,lebensmittel,expense', 'b: ' + r.b); ok(r.c === 'income,30000', 'c: ' + r.c); ok(/^2000,12-03,Billa/.test(r.d), 'd: ' + r.d); ok(r.q === 'false,true,false', 'q: ' + r.q);
+    await page.click('[data-act="mike-say"]'); await page.waitForTimeout(350);
+    ok(await page.$('#mkIn') && !(await page.$('#chatIn')), 'Schnellerfassung ohne Key fehlt');
+    await page.fill('#mkIn', '9,90 Kino gestern'); await page.press('#mkIn', 'Enter'); await page.waitForTimeout(200);
+    ok(/Ausgabe €\s?9,90/.test(await page.innerText('#sheetBody')), 'Vorschau fehlt');
+    await page.click('[data-mk-book]'); await page.waitForTimeout(400);
+    const e = (await page.evaluate(DUMP)).entries.find(x => x.amount === 990);
+    ok(e && e.date === await page.evaluate(() => addDays(today(), -1)) && e.source === 'mike' && e.merchant === 'Kino', 'Buchung: ' + JSON.stringify(e));
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);

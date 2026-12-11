@@ -394,3 +394,76 @@ input[type=checkbox][switch]{accent-color:var(--ok);width:auto;height:auto}
 .abohead .kv strong{font-size:17px;font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .abohead .kv small{font-size:12.5px;color:var(--muted)}
 
+
+/* ---------- Design Dezember 2026: warm-hell, Karten statt Linien, schwebende Leiste, Mike ---------- */
+:root{--bg:#F5F4F1; --surface-2:#EFEDE9; --line:#E7E4DF; --muted:#66656D; --glow:#F8E2D2; --card-border:transparent;
+  --shadow:0 1px 2px rgba(24,20,14,.04),0 10px 28px rgba(24,20,14,.06); --r-lg:24px; --r-md:16px}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--glow:rgba(255,196,150,.07); --card-border:var(--line)}}
+:root[data-theme="dark"]{--glow:rgba(255,196,150,.07); --card-border:var(--line)}
+body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%) no-repeat,var(--bg)}
+.list,.panel,.cal,.stat{border-color:var(--card-border)!important;box-shadow:var(--shadow)}
+.iconbtn{border-color:var(--card-border);box-shadow:0 1px 2px rgba(0,0,0,.04),0 4px 14px rgba(0,0,0,.06)}
+.sheet .iconbtn{box-shadow:none}
+/* Kopfzahl mittig, Einnahmen/Ausgaben als eigene Karte */
+.hero.center{text-align:center;gap:14px}
+.hero.center .hero-top{justify-content:center}
+.hero.center .hero-top>div{display:flex;flex-direction:column;align-items:center}
+.hero.center .big{font-size:52px}
+.hero-bar{display:flex;align-items:center;gap:10px;margin:0 6px}
+.hero-bar .bar{flex:1;height:8px}
+.hero-bar b{font-size:13px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.hero.flat .kv.split{border-top:0;padding:12px 4px;gap:0;background:var(--surface);border-radius:20px;box-shadow:var(--shadow);border:1px solid var(--card-border)}
+.kv.split>div{text-align:center;position:relative;padding:0 6px}
+.kv.split>div+div::before{content:"";position:absolute;left:0;top:6px;bottom:6px;width:1px;background:var(--line)}
+.hero.center .hero-foot{text-align:center;margin:0 8px}
+/* schwebende Tab-Leiste: Pille mit Bereichen, Plus rechts */
+.tabbar{background:none!important;border-top:0;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;pointer-events:none;padding:0 16px calc(10px + env(safe-area-inset-bottom,0px))}
+.tabbar nav{display:flex;align-items:center;gap:10px;max-width:528px}
+.tabbar .pill{flex:1;min-width:0;display:flex;align-items:center;justify-content:space-between;gap:2px;padding:5px;border-radius:99px;background:color-mix(in srgb,var(--surface) 84%,transparent);-webkit-backdrop-filter:blur(20px) saturate(180%);backdrop-filter:blur(20px) saturate(180%);box-shadow:0 1px 2px rgba(0,0,0,.05),0 10px 30px rgba(0,0,0,.12);border:1px solid var(--card-border);pointer-events:auto}
+.tabbar .tab{flex:none;flex-direction:row;gap:7px;padding:0 13px;height:46px;border-radius:99px;font-size:14.5px;color:var(--muted)}
+.tabbar .tab span{display:none}
+.tabbar .tab[aria-current="page"]{flex:1;justify-content:center;background:var(--surface-2);color:var(--fg)}
+.tabbar .tab[aria-current="page"] span{display:inline}
+.tabbar .tab-add{pointer-events:auto;padding:0;height:auto;flex:none}
+.tabbar .tab.tab-add .plus{display:grid;width:58px;height:58px;border-radius:50%;box-shadow:0 8px 22px rgba(0,0,0,.2)}
+@media (prefers-reduced-transparency: reduce){.tabbar .pill{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none}}
+/* Mike */
+.mike{display:block;overflow:visible}
+.mike .mk-shadow{fill:#000;opacity:.08}
+.mike .mk-dots,.mike .mk-z{color:var(--muted)}
+.mike .mk-eyes{transform-box:fill-box;transform-origin:center;animation:mk-blink 5.5s infinite}
+.mike.bob .mk-body{animation:mk-bob 3.2s ease-in-out infinite}
+.mike.mk-proud .mk-confetti{animation:mk-pop 2.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes mk-blink{0%,95%,100%{transform:scaleY(1)}97.5%{transform:scaleY(.1)}}
+@keyframes mk-bob{50%{transform:translateY(-2.5px)}}
+@keyframes mk-pop{50%{transform:scale(1.06);opacity:.85}}
+.mikebtn{padding:0;overflow:visible}
+.mike.mini{width:36px;height:36px}
+.mike.tiny{width:20px;height:20px;display:inline-block;vertical-align:-5px}
+.mike-card{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border-radius:var(--r-lg);box-shadow:var(--shadow);border:1px solid var(--card-border);padding:14px}
+.mike-av{border:0;background:none;padding:0;flex:none;width:62px;height:62px;color:inherit}
+.mike-av .mike{width:62px;height:62px}
+.mike-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.mike-name{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-family:var(--f-display);font-weight:700;font-size:16px}
+.mike-name .linkbtn{font-family:var(--f-body);font-size:12.5px;color:var(--muted);font-weight:600;padding:0}
+.mike-body p{margin:0;font-size:15px;line-height:1.4}
+.mike-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.mike-acts .btn svg{width:15px;height:15px}
+.mike-head{display:flex;gap:12px;align-items:center}
+.mike-head .mike{width:58px;height:58px;flex:none}
+.mike-head b{display:block;font-family:var(--f-display);font-size:18px}
+.mike-head span{display:block;font-size:13.5px;color:var(--muted);line-height:1.35}
+.msg.mike-book .mike-acts{margin-top:8px}
+@media (prefers-reduced-motion: reduce){.mike .mk-eyes,.mike.bob .mk-body,.mike .mk-confetti{animation:none}}
+/* Wochenkurve */
+.weekcard .block-head h3{margin:0}
+.weekcard .block-head strong{font-family:var(--f-display);font-size:20px}
+.weekchart{width:100%;height:auto;display:block;margin-top:6px;overflow:visible}
+.wk-prev{fill:none;stroke:var(--muted);stroke-width:1.5;stroke-dasharray:4 4;opacity:.55}
+.wk-area{fill:var(--glow)}
+.wk-cur{fill:none;stroke:var(--fg);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round}
+.wk-now{stroke:var(--line);stroke-width:1}
+.wk-dot{fill:var(--fg);stroke:var(--surface);stroke-width:2.5}
+.wk-lbl{font-size:11px;fill:var(--muted);text-anchor:middle}
+.wk-lbl.on{fill:var(--fg);font-weight:700}
+.panel{border-radius:var(--r-lg)}.panel.flat{box-shadow:none!important;border-radius:0}

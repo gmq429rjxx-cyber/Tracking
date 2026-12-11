@@ -85,8 +85,8 @@ function aiWhat(name, a){
 }
 function aiSystem(){
   const list = cats().map(c => c.id + ' = ' + c.name + ' (' + (c.kind === 'income' ? 'Einnahme' : c.saving ? 'Sparen' : 'Ausgabe') + (c.group ? ', ' + c.group : '') + ')').join('\n');
-  return 'Du bist der Assistent im Haushaltsbuch „Kassabuch“ einer Familie in Österreich. Heute ist ' + today() + ', der gewählte Monat ist ' + S.month + '.\n' +
-    'Antworte auf Deutsch, per du, kurz und direkt: zuerst die Antwort mit der Zahl, dann höchstens drei Stichpunkte. Beträge im Format „1.234,56 €“. Keine Einleitung, keine Floskeln.\n' +
+  return 'Du bist Mike, der Geld-Coach im Haushaltsbuch „Kassabuch“ einer Familie in Österreich. Heute ist ' + today() + ', der gewählte Monat ist ' + S.month + '.\n' +
+    'Antworte auf Deutsch, per du, freundlich und locker, aber kurz und direkt: zuerst die Antwort mit der Zahl, dann höchstens drei Stichpunkte. Wenn es passt, ein kurzer ehrlicher Satz als Coach (Lob oder Hinweis), ohne zu belehren. Beträge im Format „1.234,56 €“. Keine Einleitung, keine Floskeln, keine Emojis.\n' +
     'Zahlen nur aus den Werkzeugen, nie schätzen oder erfinden. Rechne selbst nach, wenn du Werte kombinierst. Fehlen Daten, sag das. Wenn die Frage keinen Zeitraum nennt, nimm den gewählten Monat.\n' +
     'Erstattungen (refund) mindern die Ausgaben ihrer Kategorie, Entnahmen (withdrawal) mindern das Ersparte, Umbuchungen (transfer) sind weder Einnahme noch Ausgabe.\n' +
     'Du kannst nur lesen: nichts buchen, ändern oder löschen. Gib keine Anlage- oder Steuerberatung, nur Zahlen und Muster aus den Daten.\n' +
@@ -143,25 +143,45 @@ function aiFormat(t){
   return h + (inList ? '</ul>' : '');
 }
 const AI_SUGG = ['Wie viel haben wir diesen Monat gespart?', 'Wo könnten wir einsparen?', 'Welche Abos zahlen wir, und was kosten sie im Jahr?'];
-function openAssistant(){
-  /* ohne API-Key: Knopf bleibt sichtbar, erklärt aber zuerst, was fehlt */
-  if (!SET.apiKey) {
-    openSheet('Fragen', '<p class="note" style="margin:0">Für den Assistenten braucht die App deinen Claude-API-Key, wie beim Beleg-Scan. Hinterlege ihn in den Einstellungen unter „KI-Belegscan“.</p><button class="btn primary" data-act="settings">Zu den Einstellungen</button>');
+/* Mike: Fragen (über die API) und Schnellerfassung per Text (lokal, ohne API) */
+function openAssistant(say){
+  const hasKey = !!SET.apiKey, mood = mikeMood();
+  const head = '<div class="mike-head">' + mikeSVG(say ? 'happy' : mood, 'bob') + '<div><span>' + (hasKey ? 'Frag mich zu deinem Geld oder sag mir, was du ausgegeben hast.' : 'Sag mir, was du ausgegeben hast, z. B. „12,50 Bäckerei gestern“.') + '</span></div></div>';
+  const bubble = m => m.role === 'user' ? '<div class="msg me">' + esc(m.text) + '</div>' : '<div class="msg ai">' + aiFormat(m.text) + (m.used && m.used.length ? '<div class="msg-src">Abgerufen: ' + esc([...new Set(m.used)].join(' · ')) + '</div>' : '') + '</div>';
+  /* Buchungsvorschau im Verlauf: Buchen speichert sofort, Ändern öffnet das Formular */
+  const preview = (log, q) => {
+    const p = mikeParse(q); if (!p) return false;
+    const id = 'mkb' + newId();
+    log.insertAdjacentHTML('beforeend', '<div class="msg me">' + esc(q) + '</div>' + mikePreview(p, id));
+    const box = document.getElementById(id);
+    box.querySelector('[data-mk-book]').onclick = async () => { await mikeBook(p); box.querySelector('.mike-acts').outerHTML = '<div class="note" style="margin-top:6px">Gebucht ✓</div>'; toast('Gebucht'); };
+    box.querySelector('[data-mk-edit]').onclick = () => openEntry(null, Object.assign({}, p));
+    box.scrollIntoView({block:'end', behavior:'smooth'});
+    return true;
+  };
+  if (!hasKey) {
+    openSheet('Mike', head + '<div class="chat" id="mkLog"></div><form class="chatform" id="mkForm"><textarea class="input" id="mkIn" rows="1" maxlength="120" placeholder="z. B. 45 Tanken gestern" aria-label="Was hast du ausgegeben?"></textarea><button class="btn primary" type="submit">OK</button></form>' +
+      '<p class="note" style="margin:0">Das Erfassen läuft nur auf dem iPhone. Für Fragen an Mike braucht die App deinen Claude-API-Key, wie beim Beleg-Scan.</p><button class="btn" data-act="settings">API-Key hinterlegen</button>',
+      root => { const inp = $('#mkIn', root), log = $('#mkLog', root);
+        const go = () => { const q = inp.value.trim(); if (!q) return; if (!preview(log, q)) log.insertAdjacentHTML('beforeend', '<div class="msg ai">Ich finde keinen Betrag. Schreib z. B. „45 Tanken gestern“.</div>'); inp.value = ''; };
+        $('#mkForm', root).addEventListener('submit', ev => { ev.preventDefault(); go(); });
+        inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); go(); } });
+        if (say) setTimeout(() => inp.focus(), 250); });
     return;
   }
-  const bubble = m => m.role === 'user' ? '<div class="msg me">' + esc(m.text) + '</div>' : '<div class="msg ai">' + aiFormat(m.text) + (m.used && m.used.length ? '<div class="msg-src">Abgerufen: ' + esc([...new Set(m.used)].join(' · ')) + '</div>' : '') + '</div>';
   const shown = aiLog;
-  openSheet('Fragen', '<div class="chat" id="chatLog">' + shown.map(bubble).join('') + '</div>' +
-    '<div class="chips wrap" id="chatSugg"' + (shown.length ? ' hidden' : '') + '>' + AI_SUGG.map(s => '<button type="button" class="qchip" data-q="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>' +
-    '<form class="chatform" id="chatForm"><textarea class="input" id="chatIn" rows="1" maxlength="500" placeholder="Frag etwas …" aria-label="Frage"></textarea><button class="btn primary" type="submit" id="chatGo">Senden</button></form>' +
-    '<p class="note" style="margin:0">Antwortet mit Claude über deinen API-Key. Abgerufen wird nur, was die Frage braucht: Summen, Buchungen mit Datum, Betrag, Kategorie und Händler, Beleg-Artikel. Notizen, Personen, Karten und Kontonummern bleiben auf dem iPhone.' + (shown.length ? ' <button type="button" class="linkbtn" id="chatNew">Neues Gespräch</button>' : '') + '</p>',
+  openSheet('Mike', head + '<div class="chat" id="chatLog">' + shown.map(bubble).join('') + '</div>' +
+    '<div class="chips wrap" id="chatSugg"' + (shown.length || say ? ' hidden' : '') + '>' + AI_SUGG.map(s => '<button type="button" class="qchip" data-q="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>' +
+    '<form class="chatform" id="chatForm"><textarea class="input" id="chatIn" rows="1" maxlength="500" placeholder="' + (say ? 'z. B. 45 Tanken gestern' : 'Frag Mike oder sag, was du ausgegeben hast …') + '" aria-label="Nachricht an Mike"></textarea><button class="btn primary" type="submit" id="chatGo">Senden</button></form>' +
+    '<p class="note" style="margin:0">Buchungen wie „45 Tanken gestern“ erkennt Mike auf dem iPhone, ohne Internet. Fragen beantwortet er mit Claude über deinen API-Key. Abgerufen wird nur, was die Frage braucht: Summen, Buchungen mit Datum, Betrag, Kategorie und Händler, Beleg-Artikel. Notizen, Personen, Karten und Kontonummern bleiben auf dem iPhone.' + (shown.length ? ' <button type="button" class="linkbtn" id="chatNew">Neues Gespräch</button>' : '') + '</p>',
     root => {
       const log = $('#chatLog', root), inp = $('#chatIn', root), go = $('#chatGo', root);
       let ctl = null;
       const send = async q => {
         q = String(q || '').trim(); if (!q || ctl) return;
         $('#chatSugg', root).hidden = true; inp.value = '';
-        log.insertAdjacentHTML('beforeend', bubble({role:'user', text:q}) + '<div class="msg ai pending" id="chatWait">Schaue in deinen Daten nach …</div>');
+        if (mikeLooksLikeBooking(q) && preview(log, q)) return;
+        log.insertAdjacentHTML('beforeend', bubble({role:'user', text:q}) + '<div class="msg ai pending" id="chatWait">' + mikeSVG('thinking', 'tiny') + ' Mike schaut nach …</div>');
         log.lastElementChild.scrollIntoView({block:'end', behavior:'smooth'});
         ctl = new AbortController(); go.disabled = true;
         try {
@@ -178,6 +198,7 @@ function openAssistant(){
       inp.addEventListener('input', () => { inp.style.height = 'auto'; inp.style.height = Math.min(120, inp.scrollHeight) + 'px'; });
       $('#chatSugg', root).addEventListener('click', ev => { const b = ev.target.closest('[data-q]'); if (b) send(b.dataset.q); });
       const nb = $('#chatNew', root); if (nb) nb.addEventListener('click', () => { aiChat = []; aiLog = []; openAssistant(); });
+      if (say) setTimeout(() => inp.focus(), 250);
       return () => { if (ctl) ctl.abort(); };
     });
 }
