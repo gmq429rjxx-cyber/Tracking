@@ -971,7 +971,7 @@ async function addEntry({amount, merchant, cat, card}){
   });
   await test('Mike liest vor: Schalter im Chat, Antwort wird vorgelesen', async () => {
     await fresh();
-    await page.evaluate(() => { window.__said = []; try { speechSynthesis.speak = u => window.__said.push(u.text); speechSynthesis.cancel = () => {}; } catch (_) {} });
+    await page.evaluate(() => { window.__said = []; window.SpeechSynthesisUtterance = class { constructor(t){ this.text = t; } }; Object.defineProperty(window, 'speechSynthesis', {configurable:true, value:{speak:u => window.__said.push(u.text), cancel(){}, getVoices(){ return []; }}}); });
     await page.evaluate(() => { SET.apiKey = 'sk-ant-test-0000000000000000000000'; openAssistant(); }); await page.waitForTimeout(300);
     ok(!(await page.$('.composer .mic')), 'Mikrofon sollte weg sein');
     ok(/Vorlesen aus/.test(await page.innerText('#chatSpk')), 'Vorlesen-Schalter');
