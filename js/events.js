@@ -65,6 +65,7 @@ const ACTIONS = {
   'trip-new': t => openTripEdit(null),
   'mike-next': t => { S.mikeIdx = (S.mikeIdx || 0) + 1; render(); },
   'mike-say': t => openAssistant(true),
+  'mike-close': t => openMikeClose(t.dataset.k),
   'mike-cal': t => showEntries({eMode:'cal', eDay:t.dataset.day, month:t.dataset.day.slice(0, 7), fCard:'', fCat:'', fType:'', fPers:'', q:''}),
   'month-now': t => { S.month = mkey(today()); render(); },
   'pers-filter': t => showEntries({fPers:t.dataset.id, fType:''}),

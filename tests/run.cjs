@@ -658,7 +658,7 @@ async function addEntry({amount, merchant, cat, card}){
     ok(/Abgerufen: Buchungen/.test(await page.innerText('.msg-src')), 'Herkunft fehlt');
     ok(askLog.length === 2, 'Anfragen: ' + askLog.length);
     const tools = askLog[0].tools.map(t => t.name).join();
-    ok(tools === 'summary,bookings,items,recurring,marked', 'Werkzeuge: ' + tools);
+    ok(tools === 'summary,bookings,items,recurring,marked,propose_budget,propose_trip,propose_booking', 'Werkzeuge: ' + tools);
     const res = JSON.parse(askLog[1].messages[2].content[0].content);
     ok(res.count === 1 && res.rows[0].merchant === 'Markt' && res.rows[0].amount === 50 && res.rows[0].category === 'Lebensmittel' && Object.keys(res.rows[0]).join() === 'date,amount,type,merchant,category', 'Werkzeug-Ergebnis: ' + JSON.stringify(res));
     const all = JSON.stringify(askLog);
@@ -667,6 +667,18 @@ async function addEntry({amount, merchant, cat, card}){
     chatReplies = [{stop_reason:'end_turn', content:[{type:'text', text:'Passt.'}]}]; askLog = [];
     await page.fill('#chatIn', 'Danke'); await page.click('#chatGo'); await page.waitForTimeout(600);
     ok(askLog.length === 1 && askLog[0].messages.length === 5 && askLog[0].messages.every(x => Object.keys(x).join() === 'role,content'), 'Verlauf: ' + JSON.stringify(askLog[0] && askLog[0].messages.map(x => Object.keys(x))));
+    /* Aktion: Mike schlägt vor, ändern erst nach Bestätigen; ungültige Vorschläge werden abgelehnt */
+    const nx = await page.evaluate(() => addMonths(mkey(today()), 1));
+    chatReplies = [{stop_reason:'tool_use', content:[{type:'tool_use', id:'p1', name:'propose_budget', input:{category:'lebensmittel', amount:700, from:nx}}, {type:'tool_use', id:'p2', name:'propose_budget', input:{category:'gibtsnicht', amount:5}}]},
+      {stop_reason:'end_turn', content:[{type:'text', text:'Ich habe die Änderung vorbereitet.'}]}]; askLog = [];
+    await page.fill('#chatIn', 'Setz Lebensmittel ab nächstem Monat auf 700'); await page.click('#chatGo');
+    for (let i = 0; i < 20 && !(await page.$('[data-mk-ok]')); i++) await page.waitForTimeout(200);
+    ok((await page.$$('[data-mk-ok]')).length === 1 && /Budget\s+Lebensmittel ab .+: €\s?700 pro Monat/.test(await page.innerText('.mike-book')), 'Vorschlagskarte: ' + await page.innerText('#chatLog'));
+    ok(/unknown expense category/.test(JSON.stringify(askLog[1].messages)), 'Fehler für ungültige Kategorie fehlt');
+    ok(await page.evaluate(n => !pl(n).budgets.lebensmittel || pl(n).budgets.lebensmittel !== 70000, nx), 'ohne Bestätigung geändert');
+    await page.click('[data-mk-ok]'); await page.waitForTimeout(400);
+    const bb = await page.evaluate(n => [pl(n).budgets.lebensmittel, pl(mkey(today())).budgets.lebensmittel || 0], nx);
+    ok(bb[0] === 70000 && bb[1] !== 70000, 'Budget nach Bestätigung: ' + bb);
   });
   await test('Bank-Texte: Dauerauftrag ohne Auftraggeber-Name und BIC, alte Einträge einmalig bereinigt', async () => {
     await fresh();
@@ -895,6 +907,22 @@ async function addEntry({amount, merchant, cat, card}){
     await page.click('[data-mk-book]'); await page.waitForTimeout(400);
     const e = (await page.evaluate(DUMP)).entries.find(x => x.amount === 990);
     ok(e && e.date === await page.evaluate(() => addDays(today(), -1)) && e.source === 'mike' && e.merchant === 'Kino', 'Buchung: ' + JSON.stringify(e));
+  });
+  await test('Monatsabschluss mit Mike: Bilanz, Ausreißer, Vorschläge gelten erst ab Folgemonat', async () => {
+    await fresh();
+    await seed(`(p, es) => { const c = mkey(today()), m1 = addMonths(c, -1), m2 = addMonths(c, -2); p.budgets = {lebensmittel:20000, freizeit:30000}; p.yearBudgets = {}; p.totalBudget = null;
+      es.put({id:'a1', type:'expense', amount:25000, catId:'lebensmittel', date:m1 + '-05', merchant:'Großeinkauf'}); es.put({id:'a2', type:'expense', amount:5000, catId:'lebensmittel', date:m1 + '-12', merchant:'Markt'});
+      es.put({id:'a3', type:'expense', amount:28000, catId:'lebensmittel', date:m2 + '-08', merchant:'Markt'}); es.put({id:'a4', type:'expense', amount:5000, catId:'freizeit', date:m1 + '-09', merchant:'Kino'}); es.put({id:'a5', type:'expense', amount:6000, catId:'freizeit', date:m2 + '-09', merchant:'Kino'}); }`);
+    await go('uebersicht');
+    ok(/Monatsabschluss/.test(await page.innerText('.mike-card')) || await page.evaluate(() => parseISO(today()).getDate() > 10), 'Hinweis Monatsabschluss fehlt');
+    const m1 = await page.evaluate(() => addMonths(mkey(today()), -1));
+    await page.evaluate(k => openMikeClose(k), m1); await page.waitForTimeout(350);
+    const t = (await page.innerText('#sheetBody')).replace(/\s+/g, ' ');
+    ok(/Drüber: Lebensmittel \+€\s?100/.test(t) && /Großeinkauf €\s?250/.test(t), 'Bilanz: ' + t.slice(0, 300));
+    ok(/Lebensmittel: €\s?200 → €\s?290/.test(t) && /Freizeit: €\s?300 → €\s?70/.test(t), 'Vorschläge: ' + t.slice(0, 500));
+    await page.uncheck('label.tpick:has-text("Freizeit") input'); await page.click('#mc-go'); await page.waitForTimeout(400);
+    const r = await page.evaluate(k => ({prev:pl(k).budgets.lebensmittel, cur:pl(mkey(today())).budgets.lebensmittel, fz:pl(mkey(today())).budgets.freizeit}), m1);
+    ok(r.prev === 20000 && r.cur === 29000 && r.fz === 30000, 'Übernahme: ' + JSON.stringify(r));
   });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
