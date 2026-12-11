@@ -499,3 +499,4 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 .mike-tools .linkbtn{display:inline-flex;align-items:center;gap:6px;font-size:13.5px}
 .mike-tools .linkbtn svg{width:16px;height:16px}
 .mike-tools .mike-new{margin-left:auto}
+#chatSpk[aria-pressed=true]{color:var(--accent)}

@@ -167,9 +167,17 @@ const SPK_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stro
 function mikeSpeak(html){
   if (!SET.mikeSpeak || !window.speechSynthesis) return;
   const d = document.createElement('div'); d.innerHTML = html; const t = d.textContent.replace(/\s+/g, ' ').trim(); if (!t) return;
-  try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t.slice(0, 1200)); u.lang = 'de-DE';
-    const v = speechSynthesis.getVoices().find(x => /^de(-|_)(AT|DE)/i.test(x.lang)); if (v) u.voice = v; u.rate = 1.02; speechSynthesis.speak(u); } catch (_) {}
+  mikeUtter(t.slice(0, 1200), 1);
 }
+/* iOS: cancel() direkt vor speak() verschluckt die Ausgabe, darum nur abbrechen, wenn gerade etwas läuft */
+function mikeUtter(t, vol){
+  const s = window.speechSynthesis; if (!s || typeof SpeechSynthesisUtterance === 'undefined') return;
+  try { if (s.speaking || s.pending) s.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = 'de-DE'; u.volume = vol; u.rate = 1;
+    const v = (s.getVoices() || []).find(x => /^de(-|_)(AT|DE)/i.test(x.lang)); if (v) u.voice = v;
+    s.speak(u); if (s.paused) s.resume(); } catch (_) {}
+}
+/* iOS gibt Sprache erst nach einem Tipp frei: beim Senden kurz und lautlos „anstupsen“ */
+const mikeUnlock = () => { if (SET.mikeSpeak && window.speechSynthesis && !window.speechSynthesis.speaking) mikeUtter(' ', 0); };
 const AI_SUGG = ['Wie viel haben wir gespart?', 'Wo können wir sparen?', 'Was kosten unsere Abos?', 'Vergleich zum Vormonat'];
 /* Mike: Fragen (über die API) und Schnellerfassung per Text (lokal, ohne API) */
 function openAssistant(say, ask){
@@ -211,7 +219,7 @@ function openAssistant(say, ask){
       let ctl = null;
       const send = async q => {
         q = String(q || '').trim(); if (!q || ctl) return;
-        $('#chatSugg', root).hidden = true; inp.value = '';
+        $('#chatSugg', root).hidden = true; inp.value = ''; mikeUnlock();
         if (mikeLooksLikeBooking(q) && preview(log, q)) return;
         log.insertAdjacentHTML('beforeend', bubble({role:'user', text:q}) + '<div class="msg ai pending" id="chatWait">' + mikeSVG('thinking', 'tiny') + ' Mike schaut nach …</div>');
         log.lastElementChild.scrollIntoView({block:'end', behavior:'smooth'});
@@ -231,7 +239,12 @@ function openAssistant(say, ask){
       inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(inp.value); } });
       inp.addEventListener('input', () => { inp.style.height = 'auto'; inp.style.height = Math.min(120, inp.scrollHeight) + 'px'; });
       $('#chatSugg', root).addEventListener('click', ev => { const b = ev.target.closest('[data-q]'); if (b) send(b.dataset.q); });
-      const sp = $('#chatSpk', root); sp.onclick = () => { SET.mikeSpeak = !SET.mikeSpeak; saveSettings(); sp.setAttribute('aria-pressed', SET.mikeSpeak ? 'true' : 'false'); sp.querySelector('span').textContent = 'Vorlesen ' + (SET.mikeSpeak ? 'an' : 'aus'); if (!SET.mikeSpeak && window.speechSynthesis) speechSynthesis.cancel(); else mikeSpeak('Servus, ich lese dir meine Antworten vor.'); };
+      const sp = $('#chatSpk', root); sp.onclick = () => {
+        SET.mikeSpeak = !SET.mikeSpeak;
+        if (SET.mikeSpeak) mikeSpeak('Servus, ich lese dir meine Antworten vor.'); else if (window.speechSynthesis) speechSynthesis.cancel();
+        sp.setAttribute('aria-pressed', SET.mikeSpeak ? 'true' : 'false'); sp.querySelector('span').textContent = 'Vorlesen ' + (SET.mikeSpeak ? 'an' : 'aus');
+        toast(!SET.mikeSpeak ? 'Vorlesen aus' : window.speechSynthesis ? 'Vorlesen an. Nichts zu hören? Lautlos-Schalter am iPhone prüfen.' : 'Vorlesen klappt auf diesem Gerät nicht.');
+        saveSettings(); };
       const nb = $('#chatNew', root); if (nb) nb.addEventListener('click', () => { aiChat = []; aiLog = []; openAssistant(); });
       if (say) setTimeout(() => inp.focus(), 250);
       if (ask) setTimeout(() => send(ask), 50);
