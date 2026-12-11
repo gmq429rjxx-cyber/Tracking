@@ -155,11 +155,12 @@ function aiFormat(t){
   }
   return h + (inList ? '</ul>' : '');
 }
-const AI_SUGG = ['Wie viel haben wir diesen Monat gespart?', 'Wo könnten wir einsparen?', 'Welche Abos zahlen wir, und was kosten sie im Jahr?'];
+const AI_SUGG = ['Wie viel haben wir gespart?', 'Wo können wir sparen?', 'Was kosten unsere Abos?', 'Vergleich zum Vormonat'];
 /* Mike: Fragen (über die API) und Schnellerfassung per Text (lokal, ohne API) */
 function openAssistant(say, ask){
   const hasKey = !!SET.apiKey, mood = mikeMood();
-  const head = '<div class="mike-head">' + mikeSVG(say ? 'happy' : mood, 'bob') + '<div><span>' + (hasKey ? 'Frag mich zu deinem Geld oder sag mir, was du ausgegeben hast.' : 'Sag mir, was du ausgegeben hast, z. B. „12,50 Bäckerei gestern“.') + '</span></div></div>';
+  const SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  const head = '<div class="mike-hello">' + mikeSVG('happy', 'bob') + '<div class="msg ai">' + (hasKey ? '<p>Servus! Frag mich zu deinem Geld – oder sag mir einfach, was du ausgegeben hast, z. B. <b>„45 Tanken gestern“</b>.</p>' : '<p>Servus! Sag mir, was du ausgegeben hast, z. B. <b>„12,50 Bäckerei gestern“</b>. Ich buche es für dich.</p>') + '</div></div>';
   const bubble = m => m.role === 'user' ? '<div class="msg me">' + esc(m.text) + '</div>' : '<div class="msg ai">' + aiFormat(m.text) + (m.used && m.used.length ? '<div class="msg-src">Abgerufen: ' + esc([...new Set(m.used)].join(' · ')) + '</div>' : '') + '</div>';
   /* Buchungsvorschau im Verlauf: Buchen speichert sofort, Ändern öffnet das Formular */
   const preview = (log, q) => {
@@ -173,8 +174,9 @@ function openAssistant(say, ask){
     return true;
   };
   if (!hasKey) {
-    openSheet('Mike', head + '<div class="chat" id="mkLog"></div><form class="chatform" id="mkForm"><textarea class="input" id="mkIn" rows="1" maxlength="120" placeholder="z. B. 45 Tanken gestern" aria-label="Was hast du ausgegeben?"></textarea><button class="btn primary" type="submit">OK</button></form>' +
-      '<p class="note" style="margin:0">Das Erfassen läuft nur auf dem iPhone. Für Fragen an Mike braucht die App deinen Claude-API-Key, wie beim Beleg-Scan.</p><button class="btn" data-act="settings">API-Key hinterlegen</button>',
+    openSheet('Mike', head + '<div class="chat" id="mkLog"></div>' +
+      '<form class="composer" id="mkForm"><textarea id="mkIn" rows="1" maxlength="120" placeholder="Was hast du ausgegeben?" aria-label="Was hast du ausgegeben?"></textarea><button class="send" type="submit" aria-label="Senden">' + SEND + '</button></form>' +
+      '<p class="mike-priv">Erfassen läuft nur auf dem iPhone. Für Fragen an Mike braucht es deinen API-Key. <button class="linkbtn" data-act="settings">Hinterlegen</button></p>',
       root => { const inp = $('#mkIn', root), log = $('#mkLog', root);
         const go = () => { const q = inp.value.trim(); if (!q) return; if (!preview(log, q)) log.insertAdjacentHTML('beforeend', '<div class="msg ai">Ich finde keinen Betrag. Schreib z. B. „45 Tanken gestern“.</div>'); inp.value = ''; };
         $('#mkForm', root).addEventListener('submit', ev => { ev.preventDefault(); go(); });
@@ -184,9 +186,10 @@ function openAssistant(say, ask){
   }
   const shown = aiLog;
   openSheet('Mike', head + '<div class="chat" id="chatLog">' + shown.map(bubble).join('') + '</div>' +
-    '<div class="chips wrap" id="chatSugg"' + (shown.length || say ? ' hidden' : '') + '>' + AI_SUGG.map(s => '<button type="button" class="qchip" data-q="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>' +
-    '<form class="chatform" id="chatForm"><textarea class="input" id="chatIn" rows="1" maxlength="500" placeholder="' + (say ? 'z. B. 45 Tanken gestern' : 'Frag Mike oder sag, was du ausgegeben hast …') + '" aria-label="Nachricht an Mike"></textarea><button class="btn primary" type="submit" id="chatGo">Senden</button></form>' +
-    '<p class="note" style="margin:0">Buchungen wie „45 Tanken gestern“ erkennt Mike auf dem iPhone, ohne Internet. Fragen beantwortet er mit Claude über deinen API-Key. Abgerufen wird nur, was die Frage braucht: Summen, Buchungen mit Datum, Betrag, Kategorie und Händler, Beleg-Artikel. Notizen, Personen, Karten und Kontonummern bleiben auf dem iPhone.' + (shown.length ? ' <button type="button" class="linkbtn" id="chatNew">Neues Gespräch</button>' : '') + '</p>',
+    '<div class="chips sugg" id="chatSugg"' + (shown.length || say ? ' hidden' : '') + '>' + AI_SUGG.map(s => '<button type="button" class="qchip" data-q="' + esc(s) + '">' + esc(s) + '</button>').join('') + '</div>' +
+    '<form class="composer" id="chatForm"><textarea id="chatIn" rows="1" maxlength="500" placeholder="Nachricht an Mike" aria-label="Nachricht an Mike"></textarea><button class="send" type="submit" id="chatGo" aria-label="Senden">' + SEND + '</button></form>' +
+    '<details class="mike-priv"><summary>Was sieht Mike?' + (shown.length ? '' : '') + '</summary>Buchungen wie „45 Tanken gestern“ erkennt Mike auf dem iPhone, ohne Internet. Fragen beantwortet er mit Claude über deinen API-Key. Abgerufen wird nur, was die Frage braucht: Summen, Buchungen mit Datum, Betrag, Kategorie und Händler, Beleg-Artikel. Notizen, Personen, Karten und Kontonummern bleiben auf dem iPhone. Ändern kann er nur, was du bestätigst.</details>' +
+    (shown.length ? '<button type="button" class="linkbtn mike-new" id="chatNew">Neues Gespräch</button>' : ''),
     root => {
       const log = $('#chatLog', root), inp = $('#chatIn', root), go = $('#chatGo', root);
       let ctl = null;

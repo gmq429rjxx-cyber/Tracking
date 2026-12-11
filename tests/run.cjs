@@ -653,7 +653,7 @@ async function addEntry({amount, merchant, cat, card}){
     await page.click('#aiBtn'); await page.waitForTimeout(300);
     await page.fill('#chatIn', 'Was habe ich bei Markt ausgegeben?'); await page.click('#chatGo');
     for (let i = 0; i < 20 && !(await page.$('.msg-src')); i++) await page.waitForTimeout(200);
-    const ans = await page.innerHTML('.msg.ai:last-child');
+    const ans = await page.innerHTML('#chatLog .msg.ai:last-child');
     ok(/<b>50,00 €<\/b>/.test(ans) && /<li>eine Buchung<\/li>/.test(ans) && !/<img/.test(ans), 'Antwort-Darstellung: ' + ans.slice(0, 200));
     ok(/Abgerufen: Buchungen/.test(await page.innerText('.msg-src')), 'Herkunft fehlt');
     ok(askLog.length === 2, 'Anfragen: ' + askLog.length);

@@ -467,3 +467,22 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 .wk-lbl{font-size:11px;fill:var(--muted);text-anchor:middle}
 .wk-lbl.on{fill:var(--fg);font-weight:700}
 .panel{border-radius:var(--r-lg)}.panel.flat{box-shadow:none!important;border-radius:0}
+/* Mike-Chat: Begrüßung als Sprechblase, Eingabe als Pille mit Senden-Knopf */
+.mike-hello{display:flex;gap:10px;align-items:flex-end}
+.mike-hello .mike{width:46px;height:46px;flex:none}
+.mike-hello .msg{max-width:none;flex:1;border-bottom-left-radius:6px}
+.chips.sugg{margin:0 -16px;padding:0 16px 2px}
+.chips.sugg .qchip{font-weight:500;padding:8px 13px}
+.composer{display:flex;align-items:flex-end;gap:6px;background:var(--surface);border:1px solid var(--line);border-radius:24px;padding:5px 5px 5px 15px;box-shadow:var(--shadow)}
+.composer:focus-within{border-color:color-mix(in srgb,var(--fg) 45%,transparent)}
+.composer textarea{flex:1;min-width:0;border:0;background:none;resize:none;font:inherit;font-size:16px;line-height:1.35;padding:8px 0;min-height:38px;max-height:120px;color:var(--fg);outline:none}
+.composer textarea::placeholder{color:var(--muted)}
+.composer .send{width:38px;height:38px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-fg);display:grid;place-items:center;flex:none}
+.composer .send:disabled{opacity:.4}
+.composer .send svg{width:18px;height:18px}
+.mike-priv{margin:0;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.mike-priv summary{cursor:pointer;font-weight:600;list-style:none}
+.mike-priv summary::-webkit-details-marker{display:none}
+.mike-priv summary::after{content:" ›"}
+.mike-priv[open] summary{margin-bottom:4px}
+.mike-new{align-self:flex-start;font-size:13.5px}
