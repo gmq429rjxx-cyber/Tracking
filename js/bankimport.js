@@ -90,7 +90,7 @@ async function onBankFiles(files){
     const al = S.profile.merchantAlias[aliasKey(p.merchantRaw || p.merchant)];
     const name = al ? al.name : p.merchant;
     const hist = al || (p.type === 'income' && !p.refund) ? null : guessFromHistory(name);   // Erstattung: Kategorie der früheren Käufe
-    const row = {p, key, mk:sc.mk, cardId:sc.id, cc, ccGuess:!!guess, name, catId:al ? al.catId : (hist ? hist.catId : p.kind === 'interest' ? interestCat() : ''), use:true, action:'new'};
+    const row = {p, key, mk:sc.mk, cardId:sc.id, cc, ccGuess:!!guess, name, catId:mikeRuleCat(name) || (al ? al.catId : (hist ? hist.catId : p.kind === 'interest' ? interestCat() : '')), use:true, action:'new'};
     rows.push(row);
   }
   renderBankReview(rows, skipped, failed);

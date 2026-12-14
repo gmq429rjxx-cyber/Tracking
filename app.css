@@ -494,3 +494,29 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 .goal-calc{display:flex;flex-direction:column;gap:12px;background:var(--surface-2);border-radius:var(--r-md);padding:14px;margin-bottom:16px}
 .goal-calc input[type=range]{width:100%;accent-color:var(--accent)}
 .goal-calc .mike-head span b{display:inline;font-family:inherit;font-size:inherit}
+/* Prognose */
+.fccard h3{display:flex;align-items:center;gap:6px}
+.fccard .mike.tiny{width:22px;height:22px}
+.fcchart .fc-zero{stroke:var(--line);stroke-width:1;stroke-dasharray:2 4}
+.fcchart .fc-proj{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:5 5;stroke-linecap:round}
+.fcchart .fc-end.pos{fill:var(--ok)}.fcchart .fc-end.neg{fill:var(--bad)}
+/* Mikes Gedächtnis */
+.mike-mem ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.mike-mem li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;background:var(--surface-2);border-radius:12px;color:var(--fg)}
+.mike-mem li span{min-width:0;overflow-wrap:anywhere}
+.mike-mem li .linkbtn{flex:none;font-size:13px}
+/* Schweiz-Rechner */
+.ch-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;margin:14px 0 6px}
+.ch-in{display:flex;align-items:center;gap:6px}.ch-in .input{flex:1;min-width:0}.ch-in em{font-style:normal;color:var(--muted);font-size:13px}
+.ch-sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.ch-sum div{background:var(--surface-2);border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:2px}
+.ch-sum span{font-size:12px;color:var(--muted)}.ch-sum b{font-variant-numeric:tabular-nums}
+.ch-cats .irow{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.ch-cats .row-main{flex:1;min-width:140px}
+.ch-cats select.input{width:auto;flex:none}.ch-cats .ch-fix{width:90px;flex:none}
+/* Erfolge */
+.wins{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.win{display:flex;gap:8px;align-items:flex-start;padding:10px;border-radius:14px;background:var(--surface-2);opacity:.6}
+.win.got{opacity:1;box-shadow:inset 0 0 0 1.5px #F2C14E}
+.win-ic{font-size:18px;line-height:1;color:#C9962E}
+.win b{display:block;font-size:14px}.win span{display:block;font-size:12px;color:var(--muted)}.win em{display:block;font-style:normal;font-size:12px;margin-top:4px;color:var(--fg)}
+.mike-name .mike-stars{color:#C9962E;font-weight:600;margin-left:6px;margin-right:auto}

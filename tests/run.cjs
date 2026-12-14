@@ -658,7 +658,7 @@ async function addEntry({amount, merchant, cat, card}){
     ok(/Abgerufen: Buchungen/.test(await page.innerText('.msg-src')), 'Herkunft fehlt');
     ok(askLog.length === 2, 'Anfragen: ' + askLog.length);
     const tools = askLog[0].tools.map(t => t.name).join();
-    ok(tools === 'summary,bookings,items,recurring,marked,goals,propose_budget,propose_trip,propose_booking', 'Werkzeuge: ' + tools);
+    ok(tools === 'summary,bookings,items,recurring,marked,goals,forecast,swiss_scenario,propose_budget,propose_trip,propose_note,propose_booking', 'Werkzeuge: ' + tools);
     const res = JSON.parse(askLog[1].messages[2].content[0].content);
     ok(res.count === 1 && res.rows[0].merchant === 'Markt' && res.rows[0].amount === 50 && res.rows[0].category === 'Lebensmittel' && Object.keys(res.rows[0]).join() === 'date,amount,type,merchant,category', 'Werkzeug-Ergebnis: ' + JSON.stringify(res));
     const all = JSON.stringify(askLog);
@@ -968,6 +968,74 @@ async function addEntry({amount, merchant, cat, card}){
     await page.click('.mike-card [data-act="mike-odd-ok"]'); await page.waitForTimeout(300);
     const after = await page.evaluate(() => mikeOdd().map(t => t.key).join());
     ok(!/dup:/.test(after) && /high:big/.test(after), 'nach Passt so: ' + after);
+  });
+  await test('Monatsprognose: Ist, offene Daueraufträge, Tempo, Karte und KI-Werkzeug', async () => {
+    await fresh();
+    await seed(`(p, es) => { const k = mkey(today()), n = dim(k), d = parseISO(today()).getDate(); p.plannedIncome = 400000;
+      p.recurring = [{id:'rf', type:'expense', amount:50000, catId:'wohnen', cardId:'', toCardId:null, merchant:'Miete', note:'', freq:'monthly', day:n, startDate:k + '-01', lastBooked:null, endDate:null, active:true}];
+      es.put({id:'i1', type:'income', amount:300000, catId:'gehalt', date:k + '-01', merchant:'Arbeitgeber'}); es.put({id:'v1', type:'expense', amount:d * 1000, catId:'lebensmittel', date:k + '-01', merchant:'Markt'}); }`);
+    await go('uebersicht');
+    const r = await page.evaluate(() => { const f = mikeForecast(), n = dim(mkey(today())), d = parseISO(today()).getDate(); return {f, want:400000 - 1000 * n - (d < n ? 50000 : 0), d}; });
+    ok(r.f && r.f.inc === 400000 && r.f.pace === 1000 && r.f.end === r.want, 'Prognose: ' + JSON.stringify({end:r.f && r.f.end, want:r.want, pace:r.f && r.f.pace, inc:r.f && r.f.inc}));
+    if (r.d >= 3) { const pre = !!(await page.$('.fccard')); const er = await page.evaluate(() => { try { render(); return ''; } catch (e) { return e.stack.split('\n').slice(0, 5).join(' / '); } }); ok(!er, er); await page.waitForTimeout(200); ok(await page.$('.fccard'), 'vorher ' + pre + ' Karte fehlt: ' + await page.evaluate(() => [forecastCard().length, !!document.querySelector('.weekcard'), S.month, S.tab].join())); }
+    const t = await page.evaluate(() => AI_RUN.forecast());
+    ok(t.left_at_month_end === r.want / 100 && t.everyday_per_day === 10, 'Werkzeug: ' + JSON.stringify(t));
+  });
+  await test('Mikes Gedächtnis: merken, Regel beim Buchen, vergessen, im KI-Kontext', async () => {
+    await fresh();
+    await page.evaluate(() => openAssistant()); await page.waitForTimeout(300);
+    await page.fill('#mkIn', 'Merk dir: Gusto ist Freizeit'); await page.click('#mkForm .send'); await page.waitForTimeout(400);
+    ok(/Gusto.*Freizeit/.test(await page.innerText('#mkLog')), 'Antwort: ' + await page.innerText('#mkLog'));
+    const p = await page.evaluate(() => mikeParse('23,40 Gusto gestern'));
+    ok(p && p.catId === 'freizeit', 'Regel greift nicht: ' + JSON.stringify(p));
+    await page.fill('#mkIn', 'Merk dir, dass wir auf den Umzug sparen'); await page.click('#mkForm .send'); await page.waitForTimeout(400);
+    ok((await page.evaluate(() => mikeMem().length)) === 2, 'zwei Einträge');
+    ok(/Umzug sparen/.test(await page.evaluate(() => aiSystem())) && /Gusto wird unter Freizeit gebucht/.test(await page.evaluate(() => aiSystem())), 'KI-Kontext fehlt');
+    await page.click('#mkMem summary'); await page.waitForTimeout(150);
+    ok(/Gusto → Freizeit/.test(await page.innerText('#mkMem')), 'Liste');
+    await page.click('#mkMem [data-mem-del]'); await page.waitForTimeout(300);
+    ok((await page.evaluate(() => mikeMem().length)) === 1 && !(await page.evaluate(() => mikeRuleCat('Gusto'))), 'Löschen per Knopf');
+    await page.fill('#mkIn', 'vergiss das mit dem Umzug'); await page.click('#mkForm .send'); await page.waitForTimeout(400);
+    ok((await page.evaluate(() => mikeMem().length)) === 0, 'Vergessen per Satz');
+    const v = await page.evaluate(() => mikeCheck({kind:'note', text:'  Urlaub immer im Juli  '}));
+    ok(v.kind === 'note' && v.text === 'Urlaub immer im Juli', 'Vorschlag Notiz: ' + JSON.stringify(v));
+  });
+  await test('Umzug Schweiz: Rechner mit echten Ausgaben, Kategorie umstellen, gespeichert, KI-Werkzeug', async () => {
+    await fresh();
+    await seed(`(p, es) => { for (let i = 1; i <= 3; i++) { const m = addMonths(mkey(today()), -i);
+      es.put({id:'s' + i, type:'income', amount:400000, catId:'gehalt', date:m + '-01', merchant:'Arbeitgeber'});
+      for (let j = 0; j < 4; j++) es.put({id:'l' + i + j, type:'expense', amount:12500, catId:'lebensmittel', date:m + '-1' + j, merchant:'Markt'});
+      es.put({id:'w' + i, type:'expense', amount:80000, catId:'wohnen', date:m + '-03', merchant:'Kredit'}); } }`);
+    await go('statistik');
+    await page.click('[data-act="mike-ch"]'); await page.waitForTimeout(350);
+    ok(/Trag dein Netto/.test(await page.innerText('#chRes')), 'ohne Netto');
+    await page.fill('#ch-net', '9000'); await page.waitForTimeout(600);
+    const t = (await page.innerText('#chRes')).replace(/\s+/g, ' ');
+    ok(/Übrig in der Schweiz: CHF 5.571 im Monat/.test(t), 'Ergebnis: ' + t.slice(0, 300));
+    ok(/Wohnen & Energie heute €\s?800 → fällt weg/.test(t) && /Lebensmittel heute €\s?500 → CHF 628/.test(t), 'Kategorien: ' + t.slice(0, 600));
+    await page.selectOption('[data-chc="wohnen"]', 'keep'); await page.waitForTimeout(600);
+    ok(/Wohnen & Energie heute €\s?800 → CHF 1.004/.test((await page.innerText('#chRes')).replace(/\s+/g, ' ')), 'umgestellt');
+    ok(await page.evaluate(() => S.profile.chScenario && S.profile.chScenario.net === 900000 && S.profile.chScenario.cats.wohnen === 'keep'), 'nicht gespeichert');
+    const r = await page.evaluate(() => AI_RUN.swiss_scenario({rent_chf:2500}));
+    ok(r.rent_chf === 2500 && r.net_chf === 9000 && r.months_used === 3 && Math.abs(r.left_chf - (9430 - 2500 - 1231.4 - 627.75 - 1004.4)) < 0.02, 'Werkzeug: ' + JSON.stringify(r).slice(0, 300));
+    ok(await page.evaluate(() => S.profile.chScenario.rent === 200000), 'Werkzeug darf nicht speichern');
+  });
+  await test('Erfolge: Serie, Backup, Abschluss, Hinweis, Doktorhut', async () => {
+    await fresh();
+    await seed(`(p, es) => { for (let i = 0; i < 7; i++) es.put({id:'k' + i, type:'expense', amount:500, catId:'lebensmittel', date:addDays(today(), -i), merchant:'Bäcker'}); }`);
+    await page.evaluate(async () => { SET.lastBackup = new Date().toISOString(); await saveSettings(); localStorage.setItem('kb-close-seen', addMonths(mkey(today()), -1)); localStorage.removeItem('kb-wins-seen'); winsCache = null; render(); });
+    await go('uebersicht'); await page.waitForTimeout(300);
+    const w = await page.evaluate(() => { winsCache = null; const l = mikeWins(); return {got:l.filter(x => x.got).map(x => x.id), streak:l.streak, gear:mikeGear()}; });
+    ok(w.streak === 7 && ['streak7', 'backup', 'close'].every(x => w.got.includes(x)) && !w.got.includes('streak30'), 'Erfolge: ' + JSON.stringify(w));
+    ok(w.gear === (w.got.length >= 6 ? 'crown' : 'cap'), 'Extra: ' + JSON.stringify(w));
+    await page.evaluate(() => render()); await page.waitForTimeout(200);
+    ok(await page.evaluate(() => mikeTips().some(t => /Neuer Erfolg/.test(t.text))), 'Hinweis fehlt');
+    ok(await page.$('.mike-card .mk-gear'), 'Mike ohne Hut');
+    ok(new RegExp('★ ' + w.got.length).test(await page.innerText('.mike-card .mike-stars')), 'Sterne');
+    await page.click('.mike-card [data-act="mike-wins"]'); await page.waitForTimeout(350);
+    ok(new RegExp(w.got.length + ' von 10 Erfolgen').test(await page.innerText('#sheetBody')), 'Sheet');
+    await closeSheet();
+    ok(!(await page.evaluate(() => mikeTips().some(t => /Neuer Erfolg/.test(t.text)))), 'Hinweis bleibt nach dem Ansehen');
   });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));

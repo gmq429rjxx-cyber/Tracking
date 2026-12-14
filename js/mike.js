@@ -4,6 +4,8 @@
    Eigene Figur: eine kleine Kupfer-Eule mit wachem, leicht verschmitztem Blick. Gezeichnet als SVG, damit sie scharf bleibt und sich bewegen kann.
    Stimmungen: neutral, happy, proud, cool, wave, wink, worried, shocked, thinking, sleepy */
 let mikeSeq = 0;
+/* Extras nur, wenn die Daten schon geladen sind; Fehler dürfen Mike nie unsichtbar machen */
+const mikeGearSafe = () => { try { return S.profile && S.entries ? mikeGear() : ''; } catch (_) { return ''; } };
 /* „Ziel erreicht“ zeigt Mike nur, bis das Ziel einmal geöffnet wurde (localStorage, nur auf diesem iPhone) */
 const closeGoalSeen = id => { try { return (JSON.parse(localStorage.getItem('kb-goal-seen') || '[]')).includes(id); } catch (_) { return true; } };
 const markGoalSeen = id => { try { const l = JSON.parse(localStorage.getItem('kb-goal-seen') || '[]'); if (!l.includes(id)) { l.push(id); localStorage.setItem('kb-goal-seen', JSON.stringify(l.slice(-50))); } } catch (_) {} };
@@ -26,7 +28,7 @@ function mikeSVG(mood, cls){
     '<circle cx="' + MK_EL[0] + '" cy="' + MK_EL[1] + '" r="15.5" fill="' + C.mask + '"/><circle cx="' + MK_ER[0] + '" cy="' + MK_ER[1] + '" r="15.5" fill="' + C.mask + '"/>' +
     '<g class="mk-eyes">' + f.eyes(id) + '</g>' + (f.beak || MK_BEAK) +
     '<ellipse cx="42" cy="92.5" rx="5" ry="2.4" fill="' + C.beak + '"/><ellipse cx="58" cy="92.5" rx="5" ry="2.4" fill="' + C.beak + '"/>' +
-    '</g>' + (f.extra || '') + '</svg>';
+    '</g>' + (/\bnogear\b/.test(cls || '') ? '' : GEAR_SVG[mikeGearSafe()] || '') + (f.extra || '') + '</svg>';
 }
 /* kleine Mike-Figur für leere Listen */
 const mikeEmpty = m => mikeSVG(m || 'wave', 'empty-mk bob');
@@ -114,10 +116,19 @@ function mikeTips(){
     if (d && d.perDay <= 0) tips.push({prio:88, mood:'shocked', text:'Das Budget für diesen Monat ist ohne Fixkosten aufgebraucht. Ab jetzt zählt jeder Euro.', acts:[{label:'Budgets', act:'tab', data:{tab:'budgets'}}]});
     else if (d && d.left < 0) tips.push({prio:55, mood:'worried', text:'Heute bist du ' + money0(-d.left) + ' über dem Tagesbudget. Morgen etwas ruhiger, dann passt es wieder.', acts:[]});
     else if (d && tips.length === 0) tips.push({prio:20, mood:d.left >= d.perDay * 0.5 ? 'cool' : 'happy', text:'Alles im Plan. Heute sind noch <b>' + money0(d.left) + '</b> frei.', acts:[]}); }
+  /* 6b · Prognose */
+  { const f = mikeForecast(); if (f && f.day >= 5 && (f.inc || f.exp)) {
+    if (f.end < 0) tips.push({prio:72, mood:'worried', text:'Bei diesem Tempo landest du am Monatsende bei <b>−' + money0(-f.end) + '</b>. Im Alltag gehen gerade ca. ' + money0(f.pace) + ' pro Tag weg.', acts:[{label:'Wo sparen?', act:'mike-say'}]});
+    else if (!tips.length) tips.push({prio:19, mood:'cool', text:'Prognose: Am Monatsende bleiben dir ca. <b>' + money0(f.end) + '</b> übrig.', acts:[]}); } }
+  /* 6c · neuer Erfolg */
+  { const seen = winsSeen(), nw = mikeWins().filter(w => w.got && !seen.has(w.id)); if (nw.length) tips.push({prio:60, mood:'proud', text:'Neuer Erfolg: <b>' + esc(nw[0].name) + '</b> – ' + esc(nw[0].desc) + '.' + (nw.length > 1 ? ' Und noch ' + (nw.length - 1) + ' mehr.' : ''), acts:[{label:'Erfolge ansehen', act:'mike-wins'}]}); }
   /* 7a · Auffälligkeiten */
   for (const x of mikeOdd()) tips.push(x);
   /* 7b · Wochenrückblick */
   { const wm = mikeWeekDue(); if (wm && weekSeen() !== wm && weekSpend(wm).n) tips.push({prio:79, mood:'happy', text:'Dein Wochenrückblick ist da: ' + esc(WK_D.format(parseISO(wm))) + ' bis ' + esc(WK_D.format(parseISO(addDays(wm, 6)))) + '.', acts:[{label:'Ansehen', act:'mike-week', data:{w:wm}}]}); }
+  /* 7c · Umzug: wenn ein Ziel oder eine Notiz den Umzug nennt und noch nicht gerechnet wurde */
+  if (!(S.profile.chScenario && S.profile.chScenario.net) && ((S.profile.goals || []).some(g => /umzug|schweiz/i.test(g.name)) || mikeMem().some(m => /umzug|schweiz/i.test(m.text))))
+    tips.push({prio:16, mood:'thinking', text:'Wollen wir den Umzug durchrechnen? Ich nehme eure echten Ausgaben und rechne sie auf Schweizer Preise um, mit Miete und Krankenkasse.', acts:[{label:'Durchrechnen', act:'mike-ch'}]});
   /* 8 · Sparziele: Mike rechnet mit */
   { const gs = (S.profile.goals || []).map(g => ({g, st:goalStatus(g)}));
     const late = gs.find(x => x.st.left > 0 && x.g.due && x.st.need && x.st.rate < x.st.need), done = gs.find(x => x.st.left === 0 && !closeGoalSeen(x.g.id));
@@ -137,8 +148,8 @@ function mikeCard(){
   const tips = mikeTips(), i = (S.mikeIdx || 0) % tips.length, tp = tips[i];
   const btn = a => '<button class="btn small" data-act="' + a.act + '"' + Object.entries(a.data || {}).map(([k, v]) => ' data-' + k + '="' + esc(v) + '"').join('') + '>' + esc(a.label) + '</button>';
   return '<section class="mike-card"><button class="mike-av" data-act="mike-next" aria-label="Nächster Hinweis von Mike">' + mikeSVG(tp.mood, 'bob') + '</button>' +
-    '<div class="mike-body"><div class="mike-name">Mike' + (tips.length > 1 ? '<button class="linkbtn" data-act="mike-next">' + (i + 1) + ' von ' + tips.length + ' ›</button>' : '') + '</div><p>' + tp.text + '</p>' +
-    '<div class="mike-acts">' + tp.acts.map(btn).join('') + '<button class="btn small mike-say" data-act="mike-say">' + ICON.plus + 'Sag\'s Mike</button></div></div></section>';
+    '<div class="mike-body"><div class="mike-name">Mike' + (() => { const n = mikeWins().filter(w => w.got).length; return '<button class="linkbtn mike-stars" data-act="mike-wins" aria-label="' + n + ' Erfolge">★ ' + n + '</button>'; })() + (tips.length > 1 ? '<button class="linkbtn" data-act="mike-next">' + (i + 1) + ' von ' + tips.length + ' ›</button>' : '') + '</div><p>' + tp.text + '</p>' +
+    '<div class="mike-acts">' + (tp.acts || []).map(btn).join('') + '<button class="btn small mike-say" data-act="mike-say">' + ICON.plus + 'Sag\'s Mike</button></div></div></section>';
 }
 
 /* ---------- Schnellerfassung: „45 Tanken gestern Revolut“ ---------- */
@@ -174,6 +185,7 @@ function mikeParse(text){
   if (catWord) s = s.replace(new RegExp(catWord, 'i'), ' ');
   const merchant = s.replace(/\s+/g, ' ').trim().replace(/^[-–,.]+|[-–,.]+$/g, '').trim();
   const mer = merchant ? merchant.charAt(0).toUpperCase() + merchant.slice(1) : '';
+  if (!catId && mer) catId = mikeRuleCat(mer);
   if (!catId && mer) { const prev = allEntries().filter(e => (e.merchant || '').toLowerCase() === mer.toLowerCase() && e.type === type).sort(byDateDesc)[0]; if (prev) { catId = prev.catId; if (!cardId) cardId = prev.cardId || ''; } }
   if (!catId) for (const [re, cre] of MIKE_SHOPS) if (re.test(' ' + text + ' ')) { const c = all.find(x => cre.test(x.name) || cre.test(x.id)); if (c) { catId = c.id; break; } }
   if (!catId) catId = type === 'income' ? ((all.find(c => c.id === 'einnahmen') || all[0] || {}).id || '') : ((all.find(c => c.id === 'sonstiges') || all[0] || {}).id || '');
@@ -211,6 +223,7 @@ function mikeCheck(a){
     const budget = a.budget == null ? null : mkCents(a.budget); if (budget != null && !(budget > 0 && budget < 1e8)) return {error:'budget out of range'};
     return {kind:'trip', name, from:a.from, to:a.to, budget};
   }
+  if (a.kind === 'note') { const text = String(a.text || '').replace(/\s+/g, ' ').trim().slice(0, 200); return text.length >= 3 ? {kind:'note', text} : {error:'text missing'}; }
   if (a.kind === 'booking') {
     const type = a.type === 'income' ? 'income' : 'expense', c = S.profile.categories.find(x => x.id === a.category);
     if (!c || (type === 'income') !== (c.kind === 'income')) return {error:'category does not fit the type'};
@@ -224,6 +237,7 @@ function mikeDescribe(v, plain){
   if (v.kind === 'budget') { const c = catById(v.category), P = pl(v.from), cur = v.per === 'year' ? (P.yearBudgets || {})[v.category] : P.budgets[v.category];
     return 'Budget ' + b(c.name) + ' ab ' + esc(monthLabel(v.from)) + ': ' + (v.amount == null ? 'entfernen' : money0(v.amount) + (v.per === 'year' ? ' pro Jahr' : ' pro Monat')) + (cur ? ' (bisher ' + money0(cur) + ')' : ''); }
   if (v.kind === 'trip') return 'Reise ' + b(v.name) + ' anlegen: ' + esc(DAY.format(parseISO(v.from))) + ' bis ' + esc(DAY.format(parseISO(v.to))) + (v.budget ? ', Budget ' + money0(v.budget) : '');
+  if (v.kind === 'note') return 'Merken: ' + b('„' + v.text + '“');
   if (v.kind === 'booking') return (v.type === 'income' ? 'Einnahme ' : 'Ausgabe ') + b(money(v.amount)) + ' · ' + esc(catById(v.catId).name) + ' · ' + esc(DAY.format(parseISO(v.date))) + (v.merchant ? ' · ' + esc(v.merchant) : '');
   return '';
 }
@@ -236,6 +250,7 @@ async function mikeApply(v){
       else { x.budgets[v.category] = v.amount; delete x.yearBudgets[v.category]; } });
     await saveProfile(p); return 'Erledigt. Gilt ab ' + monthLabel(v.from) + ', frühere Monate bleiben.';
   }
+  if (v.kind === 'note') { const it = mikeMemIntent('merk dir ' + v.text) || {kind:'remember', text:v.text}; await mikeRemember(it); return 'Gemerkt.'; }
   if (v.kind === 'trip') { const p = clean(S.profile); p.trips = p.trips || []; p.trips.push({id:'t-' + newId(), name:v.name, from:v.from, to:v.to, budget:v.budget, catId:''}); await saveProfile(p); return 'Reise angelegt.'; }
   if (v.kind === 'booking') { await mikeBook({type:v.type, amount:v.amount, catId:v.catId, date:v.date, merchant:v.merchant, cardId:lastCard.get() && cardById(lastCard.get()) ? lastCard.get() : ((activeCards()[0] || {}).id || '')}); return 'Gebucht.'; }
 }
@@ -380,4 +395,148 @@ function mikeOdd(){
     if (x) out.push({prio:58, key:'sub:' + x.key, mood:'thinking', text:'Neues Abo erkannt: <b>' + esc(x.merchant) + '</b> bucht seit drei Monaten ' + money(x.amount) + ' ab, ≈ ' + money0(x.perYear) + ' im Jahr. Gewollt?',
       acts:[{label:'Abos', act:'tab', data:{tab:'fixkosten'}}, {label:'Passt so', act:'mike-odd-ok', data:{key:'sub:' + x.key}}]}); }
   return out;
+}
+
+/* ---------- Monatsprognose: Ist + noch fällige Daueraufträge + variables Tempo (gemischt mit dem Schnitt der letzten 3 Monate) ---------- */
+function mikeForecast(k){
+  k = k || mkey(today()); const t = today(); if (mkey(t) !== k) return null;
+  const n = dim(k), d = parseISO(t).getDate(), end = k + '-' + pad(n), list = entriesIn(k).filter(e => e.date <= t), s = sums(list);
+  const fixed = new Set(cats().filter(c => c.kind === 'expense' && (c.saving || isFixedCat(c))).map(c => c.id));
+  const varOf = l => { let v = 0; for (const e of l) { if (e.recurringId || e.type === 'transfer') continue; const sg = e.type === 'expense' ? 1 : isRefund(e) ? -1 : 0; if (!sg) continue; for (const [c, a] of catShares(e)) if (!fixed.has(c)) v += sg * a; } return Math.max(0, v); };
+  let recInc = 0, recExp = 0, recSav = 0;
+  for (const r of S.profile.recurring) { if (!isActive(r) || r.type === 'transfer') continue; const c = occurrences(r, addDays(t, 1), end).length * r.amount; if (!c) continue;
+    if (r.type === 'income') recInc += c; else if (isSaving(r.catId)) recSav += c; else recExp += c; }
+  const hist = [1, 2, 3].map(i => addMonths(k, -i)).map(m => ({m, l:entriesIn(m)})).filter(x => x.l.length >= 5);
+  const H = hist.length ? hist.reduce((a, x) => a + varOf(x.l) / dim(x.m), 0) / hist.length : null;
+  const V = varOf(list), c = V / d, w = d / n, pace = H == null ? c : w * c + (1 - w) * H, restVar = Math.round(pace * (n - d));
+  const inc = Math.max(s.inc + recInc, pl(k).plannedIncome || 0), exp = s.exp + recExp + restVar, sav = s.sav + recSav;
+  /* Verlauf: Saldo pro Tag bis heute */
+  const by = {}; for (const e of list) (by[e.date] = by[e.date] || []).push(e);
+  const series = []; let run = {inc:0, exp:0, sav:0};
+  for (let i = 1; i <= d; i++) { const x = sums(by[k + '-' + pad(i)] || []); run = {inc:run.inc + x.inc, exp:run.exp + x.exp, sav:run.sav + x.sav}; series.push(run.inc - run.exp - run.sav); }
+  return {k, day:d, days:n, now:s.bal, end:inc - exp - sav, inc, exp, sav, recExp, recInc, recSav, restVar, pace:Math.round(pace), hist:hist.length, series};
+}
+function forecastCard(){
+  const f = mikeForecast(); if (!f || f.day < 3 || (!f.inc && !f.exp)) return '';
+  const W = 320, H = 110, all = f.series.concat([f.end, 0]), mx = Math.max(...all), mn = Math.min(...all), span = Math.max(1, mx - mn) * 1.12;
+  const X = i => (8 + (i - 1) / (f.days - 1) * (W - 16)).toFixed(1), Y = v => (H - 8 - (v - mn + span * 0.05) / span * (H - 16)).toFixed(1);
+  const line = f.series.map((v, i) => (i ? 'L' : 'M') + X(i + 1) + ' ' + Y(v)).join(' ');
+  const good = f.end >= 0, mood = f.end < 0 ? 'worried' : f.end > f.inc * 0.15 ? 'cool' : 'neutral';
+  return '<section class="panel fccard"><div class="block-head"><h3>' + mikeSVG(mood, 'tiny') + ' Prognose Monatsende</h3><strong class="num ' + (good ? 'pos' : 'badtxt') + '">' + (good ? '+' : '−') + money0(Math.abs(f.end)) + '</strong></div>' +
+    '<p class="note" style="margin:0">Einnahmen ca. ' + money0(f.inc) + ' · Ausgaben ca. ' + money0(f.exp) + (f.sav ? ' · Sparen ' + money0(f.sav) : '') + '</p>' +
+    '<svg class="weekchart fcchart" viewBox="0 0 ' + W + ' ' + (H + 18) + '" role="img" aria-label="Saldo heute ' + money0(f.now) + ', Prognose Monatsende ' + money0(f.end) + '">' +
+    '<line x1="8" x2="' + (W - 8) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" class="fc-zero"/>' +
+    '<path d="' + line + '" class="wk-cur"/><path d="M' + X(f.day) + ' ' + Y(f.series[f.day - 1]) + ' L' + X(f.days) + ' ' + Y(f.end) + '" class="fc-proj"/>' +
+    '<circle cx="' + X(f.day) + '" cy="' + Y(f.series[f.day - 1]) + '" r="4.5" class="wk-dot"/><circle cx="' + X(f.days) + '" cy="' + Y(f.end) + '" r="4" class="fc-end ' + (good ? 'pos' : 'neg') + '"/>' +
+    '<text x="8" y="' + (H + 14) + '" class="wk-lbl">1.</text><text x="' + X(f.day) + '" y="' + (H + 14) + '" class="wk-lbl on" text-anchor="middle">heute</text><text x="' + (W - 8) + '" y="' + (H + 14) + '" class="wk-lbl" text-anchor="end">' + f.days + '.</text></svg>' +
+    '<p class="note" style="margin:0">Noch offen: ' + money0(f.recExp + f.recSav) + ' Daueraufträge, dazu ca. ' + money0(f.restVar) + ' Alltag (' + money0(f.pace) + ' pro Tag' + (f.hist ? ', Tempo dieses Monats gemischt mit den letzten ' + f.hist + ' Monaten' : '') + ').</p></section>';
+}
+
+/* ---------- Mikes Gedächtnis: was du ihm sagst, bleibt im Profil auf dem iPhone (und im Backup). Löschen jederzeit im Chat ---------- */
+const mikeMem = () => Array.isArray(S.profile.mikeMemory) ? S.profile.mikeMemory : [];
+function catByWord(w){
+  const x = String(w || '').toLowerCase().trim(); if (!x) return null; const cs = cats().filter(c => c.kind === 'expense' || c.kind === 'income');
+  return cs.find(c => c.name.toLowerCase() === x) || cs.find(c => c.name.toLowerCase().startsWith(x) && x.length >= 3) || cs.find(c => x.startsWith(c.name.toLowerCase()) && c.name.length >= 4) || null;
+}
+/* „Merk dir: Gusto ist Freizeit“ → Regel Händler → Kategorie; sonst eine Notiz */
+function mikeMemIntent(q){
+  q = String(q || '').trim();
+  let m = q.match(/^(?:mike[,:]?\s*)?vergiss\s+(?:bitte\s+)?(?:das\s+mit\s+|dass\s+)?(.{2,80}?)[.!]?$/i);
+  if (m) return {kind:'forget', query:m[1].trim()};
+  m = q.match(/^(?:mike[,:]?\s*)?(?:merk(?:e)?\s+dir|bitte\s+merken|notier(?:e)?(?:\s+dir)?)\s*[:,]?\s*(?:bitte\s*[:,]?\s*)?(?:,?\s*dass\s+)?(.{3,200})$/i);
+  if (!m) return null;
+  const text = m[1].trim().replace(/[.!]+$/, '');
+  const r = text.match(/^(.{2,40}?)\s+(?:ist|sind|gehört\s+zu|gehören\s+zu|zählt\s+(?:als|zu)|=|→|->)\s+(?:immer\s+)?(?:unter\s+|zu\s+|als\s+|bei\s+)?(?:die\s+|der\s+|das\s+)?(?:kategorie\s+)?(.{2,30})$/i);
+  const c = r && catByWord(r[2]);
+  return c ? {kind:'remember', text, merchant:r[1].trim(), catId:c.id} : {kind:'remember', text};
+}
+async function mikeRemember(it){
+  const p = clean(S.profile), l = Array.isArray(p.mikeMemory) ? p.mikeMemory : [];
+  const keep = l.filter(x => !(it.merchant && x.merchant && x.merchant.toLowerCase() === it.merchant.toLowerCase()) && x.text.toLowerCase() !== it.text.toLowerCase());
+  keep.push(Object.assign({id:'m-' + newId(), text:it.text.slice(0, 200), at:today()}, it.merchant ? {merchant:it.merchant.slice(0, 40), catId:it.catId} : {}));
+  p.mikeMemory = keep.slice(-60); await saveProfile(p);
+}
+async function mikeForget(q){
+  const words = String(q || '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').split(/\s+/).filter(w => w.length >= 3 && !/^(dem|den|der|die|das|des|ein|eine|einen|mit|und|bitte|alles|wieder)$/.test(w));
+  const p = clean(S.profile), l = Array.isArray(p.mikeMemory) ? p.mikeMemory : []; if (!words.length) return 0;
+  const hit = m => { const t = (m.text + ' ' + (m.merchant || '')).toLowerCase(); return words.every(w => t.includes(w)); };
+  const keep = l.filter(m => !hit(m));
+  const n = l.length - keep.length; if (n) { p.mikeMemory = keep; await saveProfile(p); } return n;
+}
+async function mikeForgetId(id){ const p = clean(S.profile); p.mikeMemory = (p.mikeMemory || []).filter(m => m.id !== id); await saveProfile(p); }
+/* Händler-Regel: „Gusto“ trifft auch „GUSTO Ried“ */
+function mikeRuleCat(merchant){
+  const x = String(merchant || '').toLowerCase(); if (!x) return '';
+  const r = mikeMem().filter(m => m.merchant && m.catId && x.includes(m.merchant.toLowerCase()) && cats().some(c => c.id === m.catId)).sort((a, b) => b.merchant.length - a.merchant.length)[0];
+  return r ? r.catId : '';
+}
+/* Antwort auf einen Merk-/Vergiss-Satz, lokal, ohne Internet. Gibt HTML oder null zurück */
+async function mikeMemReply(q){
+  const it = mikeMemIntent(q); if (!it) return null;
+  if (it.kind === 'forget') { const n = await mikeForget(it.query); return n ? 'Vergessen' + (n > 1 ? ' (' + n + ' Einträge)' : '') + '.' : 'Dazu habe ich mir nichts gemerkt.'; }
+  await mikeRemember(it);
+  return it.catId ? 'Gemerkt: <b>' + esc(it.merchant) + '</b> buche ich ab jetzt unter <b>' + esc(catById(it.catId).name) + '</b>, auch beim Bank-Import.' : 'Gemerkt: „' + esc(it.text) + '“. Das berücksichtige ich bei meinen Antworten.';
+}
+function mikeMemHTML(){
+  const l = mikeMem();
+  return '<details class="mike-priv mike-mem" id="mkMem"><summary>Mikes Gedächtnis' + (l.length ? ' (' + l.length + ')' : '') + '</summary>' +
+    (l.length ? '<ul>' + l.map(m => '<li><span>' + (m.catId ? esc(m.merchant) + ' → ' + esc(catById(m.catId).name) : esc(m.text)) + '</span><button type="button" class="linkbtn" data-mem-del="' + esc(m.id) + '" aria-label="Vergessen">Vergessen</button></li>').join('') + '</ul>'
+      : '<p>Noch leer. Schreib z. B. <b>„Merk dir: Gusto ist Freizeit“</b> oder <b>„Merk dir, dass wir auf den Umzug sparen“</b>.</p>') +
+    '<p class="note" style="margin:6px 0 0">Liegt nur auf dem iPhone und im Backup. Notizen gibt Mike bei Fragen an Claude mit, Regeln wirken nur lokal.</p></details>';
+}
+function mikeMemBind(root){
+  const box = root.querySelector('#mkMem'); if (!box) return;
+  box.addEventListener('click', async ev => { const b = ev.target.closest('[data-mem-del]'); if (!b) return; await mikeForgetId(b.dataset.memDel); const open = box.open; box.outerHTML = mikeMemHTML(); const nb = root.querySelector('#mkMem'); nb.open = open; mikeMemBind(root); toast('Vergessen'); });
+}
+
+/* ---------- Erfolge und Serien: lokal aus den Buchungen gerechnet. Ab 3 Erfolgen trägt Mike einen Doktorhut, ab 6 eine Krone ---------- */
+let winsCache = null;
+function mikeWins(){
+  const key = S.entries.size + '|' + today() + '|' + JSON.stringify(S.profile.goals || []).length + '|' + (SET.lastBackup || '') + '|' + closeSeen();
+  if (winsCache && winsCache.key === key && Date.now() - winsCache.at < 5000) return winsCache.list;
+  const t = today(), all = allEntries(), days = new Set(all.filter(e => !e.recurringId && !e.example).map(e => e.date));
+  /* Buchungs-Serie: Tage am Stück mit mindestens einer eigenen Buchung, bis heute oder gestern */
+  let streak = 0, d = days.has(t) ? t : addDays(t, -1); while (days.has(d)) { streak++; d = addDays(d, -1); }
+  /* Monate im Budget / Sparrate getroffen: abgeschlossene Monate, von hinten gezählt */
+  const done = []; for (let i = 1; i <= 12; i++) { const m = addMonths(mkey(t), -i); if (entriesIn(m).length < 5) break; done.push(m); }
+  const inBudget = m => { const tb = totalBudget(m); return tb > 0 && budgetSpent(entriesIn(m), m) <= tb; };
+  const saved = m => { const P = pl(m), sp = spentByCat(forBudget(entriesIn(m))), sv = cats().filter(c => c.saving && P.budgets[c.id]); return sv.length > 0 && sv.every(c => (sp[c.id] || 0) >= P.budgets[c.id]); };
+  const run = f => { let n = 0; for (const m of done) { if (!f(m)) break; n++; } return n; };
+  const bRun = run(inBudget), sRun = run(saved);
+  /* Tage ohne Alltags-Ausgaben in diesem Monat (bis gestern) */
+  const fixed = new Set(cats().filter(c => c.kind === 'expense' && (c.saving || isFixedCat(c))).map(c => c.id)), k = mkey(t), varDays = new Set();
+  for (const e of entriesIn(k)) if (e.type === 'expense' && !e.recurringId && catShares(e).some(([c]) => !fixed.has(c))) varDays.add(e.date);
+  let free = 0; for (let i = 1; i < parseISO(t).getDate(); i++) if (!varDays.has(k + '-' + pad(i))) free++;
+  const lw = addDays(weekMon(t), -7), wk = weekSpend(lw), prev = [1, 2, 3, 4].map(i => weekSpend(addDays(lw, -7 * i))).filter(x => x.n);
+  const avg = prev.length ? prev.reduce((a, x) => a + x.tot, 0) / prev.length : null;
+  const goalHit = (S.profile.goals || []).some(g => goalStatus(g).left === 0);
+  const list = [
+    {id:'streak7', name:'Dranbleiber', desc:'7 Tage am Stück gebucht', got:streak >= 7, prog:Math.min(streak, 7) + ' von 7 Tagen'},
+    {id:'streak30', name:'Eiserne Disziplin', desc:'30 Tage am Stück gebucht', got:streak >= 30, prog:Math.min(streak, 30) + ' von 30 Tagen'},
+    {id:'budget1', name:'Im Rahmen', desc:'Einen Monat im Budget geblieben', got:bRun >= 1, prog:bRun ? 'geschafft' : 'letzter Monat lag drüber'},
+    {id:'budget3', name:'Budget-Profi', desc:'3 Monate in Folge im Budget', got:bRun >= 3, prog:Math.min(bRun, 3) + ' von 3 Monaten'},
+    {id:'save3', name:'Sparfuchs', desc:'3 Monate in Folge die Sparrate erreicht', got:sRun >= 3, prog:Math.min(sRun, 3) + ' von 3 Monaten'},
+    {id:'goal', name:'Ziel erreicht', desc:'Ein Sparziel ganz erreicht', got:goalHit, prog:goalHit ? 'geschafft' : 'noch kein Ziel erreicht'},
+    {id:'week', name:'Sparsame Woche', desc:'Letzte Woche unter dem 4-Wochen-Schnitt', got:avg != null && wk.n > 0 && wk.tot < avg, prog:avg == null ? 'braucht noch ältere Wochen' : money0(wk.tot) + ' gegenüber Ø ' + money0(avg)},
+    {id:'free3', name:'Null-Tage', desc:'3 Tage in diesem Monat ohne Alltags-Ausgaben', got:free >= 3, prog:Math.min(free, 3) + ' von 3 Tagen'},
+    {id:'close', name:'Abschluss gemacht', desc:'Einen Monatsabschluss mit Mike angesehen', got:!!closeSeen(), prog:closeSeen() ? 'geschafft' : 'Statistik → Monatsabschluss'},
+    {id:'backup', name:'Gut gesichert', desc:'Backup in den letzten 14 Tagen', got:!!SET.lastBackup && dayDiff(t, SET.lastBackup.slice(0, 10)) <= 14, prog:SET.lastBackup ? 'letztes vor ' + dayDiff(t, SET.lastBackup.slice(0, 10)) + ' Tagen' : 'noch nie'},
+  ];
+  list.streak = streak;
+  winsCache = {key, at:Date.now(), list}; return list;
+}
+const mikeGear = () => { const n = mikeWins().filter(w => w.got).length; return n >= 6 ? 'crown' : n >= 3 ? 'cap' : ''; };
+const winsSeen = () => { try { return new Set(JSON.parse(localStorage.getItem('kb-wins-seen') || '[]')); } catch (_) { return new Set(); } };
+const GEAR_SVG = {
+  cap:'<g class="mk-gear"><path d="M50 16 L41 13.5 L41 21 Q50 25 59 21 L59 13.5 Z" fill="#26232B"/><path d="M28 12 L50 4 L72 12 L50 20 Z" fill="#34303A"/><path d="M50 12 L66 15 L66 24" fill="none" stroke="#F2C14E" stroke-width="1.6" stroke-linecap="round"/><circle cx="66" cy="25.5" r="2.2" fill="#F2C14E"/></g>',
+  crown:'<g class="mk-gear"><path d="M35 21 L33 7 L42 14 L50 3 L58 14 L67 7 L65 21 Z" fill="#F2C14E" stroke="#C9962E" stroke-width="1.4" stroke-linejoin="round"/><circle cx="50" cy="15" r="2.2" fill="#E5484D"/><circle cx="41.5" cy="17" r="1.6" fill="#5BC2A9"/><circle cx="58.5" cy="17" r="1.6" fill="#7F9FEA"/></g>'
+};
+function openMikeWins(){
+  const l = mikeWins(), got = l.filter(w => w.got), gear = mikeGear(), next = got.length < 3 ? 3 - got.length : got.length < 6 ? 6 - got.length : 0;
+  try { localStorage.setItem('kb-wins-seen', JSON.stringify(got.map(w => w.id))); } catch (_) {}
+  openSheet('Mikes Erfolge', '<div class="mike-head">' + mikeSVG(got.length >= 3 ? 'proud' : 'happy', 'bob') + '<div><b>' + got.length + ' von ' + l.length + ' Erfolgen</b><span>' +
+    (next ? 'Noch ' + next + ' bis Mike ' + (got.length < 3 ? 'seinen Doktorhut' : 'die Krone') + ' bekommt.' : 'Mike trägt die Krone. Mehr geht nicht.') + (l.streak ? ' Aktuelle Serie: ' + l.streak + (l.streak === 1 ? ' Tag' : ' Tage') + '.' : '') + '</span></div></div>' +
+    '<div class="wins">' + l.map(w => '<div class="win' + (w.got ? ' got' : '') + '"><span class="win-ic">' + (w.got ? '★' : '☆') + '</span><div><b>' + esc(w.name) + '</b><span>' + esc(w.desc) + '</span><em>' + esc(w.got ? 'geschafft' : w.prog) + '</em></div></div>').join('') + '</div>' +
+    '<p class="note">Alles wird auf dem iPhone aus euren Buchungen gerechnet. Ein Erfolg kann auch wieder verfallen, z. B. wenn die Serie reißt.</p>');
+  render();
 }

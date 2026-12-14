@@ -98,7 +98,7 @@ function viewOverview(){
   if (allEntries().some(e => e.example)) h += '<div class="exbar"><span>Beispieldaten sind aktiv.</span><button class="btn small" data-act="examples-remove">Entfernen</button></div>';
   h += '<div class="actions">' + (S.canScan ? '<button class="btn primary" data-act="scan">' + ICON.camera + 'Beleg</button>' : '<button class="btn" data-act="scan-info">' + ICON.camera + 'Beleg</button>') + '<button class="btn" data-act="bank">' + ICON.bank + 'Bank</button><button class="btn" data-act="inbox">' + ICON.wallet + 'Apple Pay</button></div>';
 
-  if (isCur) h += weekCard();
+  if (isCur) h += forecastCard() + weekCard();
   if (isCur && daysGone <= 7 && entriesIn(addMonths(k, -1)).length && reviewSeen() !== addMonths(k, -1)) h += '<div class="list"><button class="row" data-act="review" data-k="' + esc(addMonths(k, -1)) + '"><span class="row-main"><span class="row-title">Rückblick ' + esc(monthLabel(addMonths(k, -1)).split(' ')[0]) + '</span><span class="row-sub">Plan und Ist, über Budget, wo das Geld hinging</span></span><span class="chev">' + ICON.right + '</span></button></div>';
   // Konten: aktueller Stand zuerst sichtbar
   h += '<section class="block"><div class="block-head"><h2>Konten</h2><button class="linkbtn" data-act="tab" data-tab="karten">Verwalten</button></div>';
@@ -703,6 +703,8 @@ function viewStats(){
   { const y = (year ? String(S.statsYear) : S.month.slice(0, 4)), nt = allEntries().filter(e => e.tax && e.date.startsWith(y)).length, nw = warrantyList().length, chev = '<span class="chev">' + ICON.right + '</span>';
     var tools = '<section class="block"><div class="block-head"><h2>Auswertungen</h2></div><div class="list">' +
       (!year && list.length ? '<button class="row" data-act="review" data-k="' + esc(S.month) + '"><span class="row-main"><span class="row-title">Monatsrückblick ' + esc(monthLabel(S.month).split(' ')[0]) + '</span><span class="row-sub">Plan und Ist, über Budget, wo das Geld hinging</span></span>' + chev + '</button>' : '') +
+      '<button class="row" data-act="mike-wins"><span class="row-main"><span class="row-title">Mikes Erfolge</span><span class="row-sub">Serien, Ziele und was Mike dafür bekommt</span></span>' + chev + '</button>' +
+      '<button class="row" data-act="mike-ch"><span class="row-main"><span class="row-title">Umzug Schweiz durchrechnen</span><span class="row-sub">Eure Ausgaben mit Schweizer Preisen, Miete und Krankenkasse</span></span>' + chev + '</button>' +
       '<button class="row" data-act="mike-week"><span class="row-main"><span class="row-title">Wochenrückblick mit Mike</span><span class="row-sub">Was die Woche gekostet hat, was gut lief, Tipp der Woche</span></span>' + chev + '</button>' +
       (!year && S.month < mkey(today()) && list.length ? '<button class="row" data-act="mike-close" data-k="' + esc(S.month) + '"><span class="row-main"><span class="row-title">Monatsabschluss mit Mike</span><span class="row-sub">Bilanz, Ausreißer, Budget-Vorschläge für den nächsten Monat</span></span>' + chev + '</button>' : '') +
       '<button class="row" data-act="report"><span class="row-main"><span class="row-title">Bericht als PDF</span><span class="row-sub">Zeitraum, Karten, Kategorien, Personen wählbar</span></span>' + chev + '</button>' +

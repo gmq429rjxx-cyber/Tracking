@@ -67,6 +67,8 @@ const ACTIONS = {
   'mike-say': t => openAssistant(true),
   'mike-close': t => openMikeClose(t.dataset.k),
   'mike-week': t => openMikeWeek(t.dataset.w),
+  'mike-ch': () => openMikeCH(),
+  'mike-wins': () => openMikeWins(),
   'mike-odd-ok': t => { oddDismiss(t.dataset.key); toast('Alles klar, merk ich mir'); render(); },
   'mike-cal': t => showEntries({eMode:'cal', eDay:t.dataset.day, month:t.dataset.day.slice(0, 7), fCard:'', fCat:'', fType:'', fPers:'', q:''}),
   'month-now': t => { S.month = mkey(today()); render(); },
