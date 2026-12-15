@@ -108,6 +108,10 @@ function viewOverview(){
     if (known.length) {
       const tot = known.reduce((a, x) => a + x.st.raw, 0), open = known.filter(x => x.cd.kind === 'credit').reduce((a, x) => a - Math.min(0, x.st.raw), 0);
       h += '<div class="sumline"><div><div class="note">Gesamt' + (known.length < stats.length ? ' · ' + known.length + ' von ' + stats.length + ' Konten' : '') + '</div>' + (open ? '<div class="note">inkl. Kreditkarten offen − ' + money(open) + '</div>' : '') + '</div><strong class="num' + (tot < 0 ? ' badtxt' : '') + '">' + money(tot) + '</strong></div>';
+      /* Brücke zur Prognose: heutiger Stand + was im Monat noch rein- und rausgeht (Sparen verlässt die Konten) */
+      const f = isCur ? mikeForecast(k) : null;
+      if (f && f.day >= 3) { const inR = Math.max(0, f.inc - f.incNow), outR = f.recExp + f.restVar, end = tot + inR - outR - f.recSav;
+        h += '<div class="sumline fcline"><div><div class="note">Stand am Monatsende ca.</div><div class="note">' + (inR ? '+' + money0(inR) + ' Einnahmen · ' : '') + '−' + money0(outR) + ' Ausgaben' + (f.recSav ? ' · −' + money0(f.recSav) + ' Sparen' : '') + '</div></div><strong class="num' + (end < 0 ? ' badtxt' : '') + '">' + money0(end) + '</strong></div>'; }
     }
     h += '<div class="list">' + stats.map(({cd, st}) => { const sp = sums(list.filter(e => e.cardId === cd.id)).exp;
       return '<button class="row" data-act="' + (st.known ? 'card-entries' : 'card-edit') + '" data-id="' + esc(cd.id) + '"><i class="cardglyph" style="--c:var(--c' + (cd.color % 20) + ')"></i><span class="row-main"><span class="row-title">' + esc(cd.name) + '</span><span class="row-sub">' + (cd.last4 ? '••' + esc(cd.last4) : esc(KIND[cd.kind] || '')) + (sp ? ' · ' + esc(monthLabel(k).split(' ')[0].slice(0, 3)) + ' ' + money0(-sp) : '') + '</span></span>' +

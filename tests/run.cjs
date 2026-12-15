@@ -1037,6 +1037,16 @@ async function addEntry({amount, merchant, cat, card}){
     await closeSheet();
     ok(!(await page.evaluate(() => mikeTips().some(t => /Neuer Erfolg/.test(t.text)))), 'Hinweis bleibt nach dem Ansehen');
   });
+  await test('Konten: Stand am Monatsende ca. = Stand heute + offene Einnahmen − Ausgaben − Sparen', async () => {
+    await fresh();
+    await seed(`(p, es) => { const k = mkey(today()), n = dim(k), d = parseISO(today()).getDate(); p.plannedIncome = 400000;
+      p.cards = [{id:'c1', name:'Giro', kind:'debit', color:3, last4:'', startBalance:100000, startDate:addDays(k + '-01', -1)}];
+      es.put({id:'i1', type:'income', amount:300000, catId:'gehalt', date:k + '-01', merchant:'Arbeitgeber', cardId:'c1'}); es.put({id:'v1', type:'expense', amount:d * 1000, catId:'lebensmittel', date:k + '-01', merchant:'Markt', cardId:'c1'}); }`);
+    await go('uebersicht');
+    const r = await page.evaluate(() => { const k = mkey(today()), n = dim(k), d = parseISO(today()).getDate(); return {d, want:100000 + 300000 - d * 1000 + 100000 - 1000 * (n - d)}; });
+    if (r.d >= 3) { const t = (await page.innerText('.fcline')).replace(/\s+/g, ' ');
+      ok(t.includes('Stand am Monatsende ca.') && t.replace(/\s/g, '').includes((await page.evaluate(w => money0(w), r.want)).replace(/\s/g, '')) && /\+€\s?1\.000 Einnahmen/.test(t), 'Zeile: ' + t + ' erwartet ' + r.want); }
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);

@@ -522,3 +522,4 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 .mike-name .mike-stars{color:#C9962E;font-weight:600;margin-left:6px;margin-right:auto}
 .fcchart .fc-inc{stroke:var(--ok);stroke-width:1.5;stroke-dasharray:2 3;opacity:.8}
 .fcchart .fc-inc-l{fill:var(--ok)}
+.sumline.fcline{margin-top:-6px;opacity:.9}.sumline.fcline strong{font-size:17px}

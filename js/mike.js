@@ -414,7 +414,7 @@ function mikeForecast(k){
   const by = {}; for (const e of list) (by[e.date] = by[e.date] || []).push(e);
   const series = []; let run = {inc:0, exp:0, sav:0};
   for (let i = 1; i <= d; i++) { const x = sums(by[k + '-' + pad(i)] || []); run = {inc:run.inc + x.inc, exp:run.exp + x.exp, sav:run.sav + x.sav}; series.push(Math.max(0, run.exp)); }
-  return {k, day:d, days:n, now:s.bal, end:inc - exp, inc, exp, sav, recExp, recInc, recSav, restVar, pace:Math.round(pace), hist:hist.length, series};
+  return {k, day:d, days:n, now:s.bal, incNow:s.inc, expNow:s.exp, end:inc - exp, inc, exp, sav, recExp, recInc, recSav, restVar, pace:Math.round(pace), hist:hist.length, series};
 }
 /* Graph: Ausgaben laufen über den Monat auf (Linie), gestrichelt die Prognose bis zum Monatsende; die waagrechte Linie sind die Einnahmen. Abstand am Ende = was übrig bleibt. Sparen zählt nicht als Ausgabe */
 function forecastCard(){
