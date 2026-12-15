@@ -413,23 +413,25 @@ function mikeForecast(k){
   /* Verlauf: Saldo pro Tag bis heute */
   const by = {}; for (const e of list) (by[e.date] = by[e.date] || []).push(e);
   const series = []; let run = {inc:0, exp:0, sav:0};
-  for (let i = 1; i <= d; i++) { const x = sums(by[k + '-' + pad(i)] || []); run = {inc:run.inc + x.inc, exp:run.exp + x.exp, sav:run.sav + x.sav}; series.push(run.inc - run.exp - run.sav); }
-  return {k, day:d, days:n, now:s.bal, end:inc - exp - sav, inc, exp, sav, recExp, recInc, recSav, restVar, pace:Math.round(pace), hist:hist.length, series};
+  for (let i = 1; i <= d; i++) { const x = sums(by[k + '-' + pad(i)] || []); run = {inc:run.inc + x.inc, exp:run.exp + x.exp, sav:run.sav + x.sav}; series.push(Math.max(0, run.exp)); }
+  return {k, day:d, days:n, now:s.bal, end:inc - exp, inc, exp, sav, recExp, recInc, recSav, restVar, pace:Math.round(pace), hist:hist.length, series};
 }
+/* Graph: Ausgaben laufen über den Monat auf (Linie), gestrichelt die Prognose bis zum Monatsende; die waagrechte Linie sind die Einnahmen. Abstand am Ende = was übrig bleibt. Sparen zählt nicht als Ausgabe */
 function forecastCard(){
   const f = mikeForecast(); if (!f || f.day < 3 || (!f.inc && !f.exp)) return '';
-  const W = 320, H = 110, all = f.series.concat([f.end, 0]), mx = Math.max(...all), mn = Math.min(...all), span = Math.max(1, mx - mn) * 1.12;
-  const X = i => (8 + (i - 1) / (f.days - 1) * (W - 16)).toFixed(1), Y = v => (H - 8 - (v - mn + span * 0.05) / span * (H - 16)).toFixed(1);
+  const W = 320, H = 110, top = Math.max(f.inc, f.exp, ...f.series, 1) * 1.08;
+  const X = i => (8 + (i - 1) / (f.days - 1) * (W - 16)).toFixed(1), Y = v => (H - 6 - v / top * (H - 16)).toFixed(1);
   const line = f.series.map((v, i) => (i ? 'L' : 'M') + X(i + 1) + ' ' + Y(v)).join(' ');
-  const good = f.end >= 0, mood = f.end < 0 ? 'worried' : f.end > f.inc * 0.15 ? 'cool' : 'neutral';
+  const good = f.end >= 0, mood = f.end < 0 ? 'worried' : f.end > f.inc * 0.15 ? 'cool' : 'neutral', now = f.series[f.day - 1];
   return '<section class="panel fccard"><div class="block-head"><h3>' + mikeSVG(mood, 'tiny') + ' Prognose Monatsende</h3><strong class="num ' + (good ? 'pos' : 'badtxt') + '">' + (good ? '+' : '−') + money0(Math.abs(f.end)) + '</strong></div>' +
-    '<p class="note" style="margin:0">Einnahmen ca. ' + money0(f.inc) + ' · Ausgaben ca. ' + money0(f.exp) + (f.sav ? ' · Sparen ' + money0(f.sav) : '') + '</p>' +
-    '<svg class="weekchart fcchart" viewBox="0 0 ' + W + ' ' + (H + 18) + '" role="img" aria-label="Saldo heute ' + money0(f.now) + ', Prognose Monatsende ' + money0(f.end) + '">' +
-    '<line x1="8" x2="' + (W - 8) + '" y1="' + Y(0) + '" y2="' + Y(0) + '" class="fc-zero"/>' +
-    '<path d="' + line + '" class="wk-cur"/><path d="M' + X(f.day) + ' ' + Y(f.series[f.day - 1]) + ' L' + X(f.days) + ' ' + Y(f.end) + '" class="fc-proj"/>' +
-    '<circle cx="' + X(f.day) + '" cy="' + Y(f.series[f.day - 1]) + '" r="4.5" class="wk-dot"/><circle cx="' + X(f.days) + '" cy="' + Y(f.end) + '" r="4" class="fc-end ' + (good ? 'pos' : 'neg') + '"/>' +
+    '<p class="note" style="margin:0">' + (good ? 'Bleibt am Monatsende voraussichtlich übrig' : 'Fehlt am Monatsende voraussichtlich') + ': Einnahmen ca. ' + money0(f.inc) + ' minus Ausgaben ca. ' + money0(f.exp) + '.</p>' +
+    '<svg class="weekchart fcchart" viewBox="0 0 ' + W + ' ' + (H + 18) + '" role="img" aria-label="Ausgaben bis heute ' + money0(now) + ', bis Monatsende ca. ' + money0(f.exp) + ', Einnahmen ca. ' + money0(f.inc) + '">' +
+    '<line x1="8" x2="' + (W - 8) + '" y1="' + Y(f.inc) + '" y2="' + Y(f.inc) + '" class="fc-inc"/><text x="8" y="' + (+Y(f.inc) - 5) + '" class="wk-lbl fc-inc-l" style="text-anchor:start">Einnahmen ' + money0(f.inc) + '</text>' +
+    '<path d="' + line + '" class="wk-cur"/><path d="M' + X(f.day) + ' ' + Y(now) + ' L' + X(f.days) + ' ' + Y(f.exp) + '" class="fc-proj"/>' +
+    '<circle cx="' + X(f.day) + '" cy="' + Y(now) + '" r="4.5" class="wk-dot"/><circle cx="' + X(f.days) + '" cy="' + Y(f.exp) + '" r="4" class="fc-end ' + (good ? 'pos' : 'neg') + '"/>' +
     '<text x="8" y="' + (H + 14) + '" class="wk-lbl">1.</text><text x="' + X(f.day) + '" y="' + (H + 14) + '" class="wk-lbl on" text-anchor="middle">heute</text><text x="' + (W - 8) + '" y="' + (H + 14) + '" class="wk-lbl" text-anchor="end">' + f.days + '.</text></svg>' +
-    '<p class="note" style="margin:0">Noch offen: ' + money0(f.recExp + f.recSav) + ' Daueraufträge, dazu ca. ' + money0(f.restVar) + ' Alltag (' + money0(f.pace) + ' pro Tag' + (f.hist ? ', Tempo dieses Monats gemischt mit den letzten ' + f.hist + ' Monaten' : '') + ').</p></section>';
+    '<p class="note" style="margin:0">Linie = deine Ausgaben im Monat, gestrichelt = Prognose. Noch offen: ' + money0(f.recExp) + ' Daueraufträge und ca. ' + money0(f.restVar) + ' Alltag (' + money0(f.pace) + ' pro Tag).' +
+    (f.sav ? ' Gespart diesen Monat: ' + money0(f.sav) + ' – zählt nicht als Ausgabe.' : '') + '</p></section>';
 }
 
 /* ---------- Mikes Gedächtnis: was du ihm sagst, bleibt im Profil auf dem iPhone (und im Backup). Löschen jederzeit im Chat ---------- */

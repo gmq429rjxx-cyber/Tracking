@@ -1,6 +1,6 @@
 // Kassabuch – Hilfsfunktionen, Datenmodell, Speicher (IndexedDB), Beispieldaten
 'use strict';
-const APP_VERSION = '2026.12.15-1';
+const APP_VERSION = '2026.12.15-2';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);

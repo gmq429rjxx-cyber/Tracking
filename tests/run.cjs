@@ -979,7 +979,7 @@ async function addEntry({amount, merchant, cat, card}){
     ok(r.f && r.f.inc === 400000 && r.f.pace === 1000 && r.f.end === r.want, 'Prognose: ' + JSON.stringify({end:r.f && r.f.end, want:r.want, pace:r.f && r.f.pace, inc:r.f && r.f.inc}));
     if (r.d >= 3) { const pre = !!(await page.$('.fccard')); const er = await page.evaluate(() => { try { render(); return ''; } catch (e) { return e.stack.split('\n').slice(0, 5).join(' / '); } }); ok(!er, er); await page.waitForTimeout(200); ok(await page.$('.fccard'), 'vorher ' + pre + ' Karte fehlt: ' + await page.evaluate(() => [forecastCard().length, !!document.querySelector('.weekcard'), S.month, S.tab].join())); }
     const t = await page.evaluate(() => AI_RUN.forecast());
-    ok(t.left_at_month_end === r.want / 100 && t.everyday_per_day === 10, 'Werkzeug: ' + JSON.stringify(t));
+    ok(t.left_at_month_end_before_savings === r.want / 100 && t.everyday_per_day === 10, 'Werkzeug: ' + JSON.stringify(t));
   });
   await test('Mikes Gedächtnis: merken, Regel beim Buchen, vergessen, im KI-Kontext', async () => {
     await fresh();
