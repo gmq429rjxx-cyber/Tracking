@@ -70,10 +70,13 @@ function topCats(type, n){
   return ranked.slice(0, n);
 }
 function entryFormHTML(d){
-  const amt = d.amount != null && d.amount !== '' ? (d.amount / 100).toFixed(2).replace('.', ',') : '';
+  const a0 = d.fxFrom ? d.fxFrom.amount : d.amount, amt = a0 != null && a0 !== '' ? (a0 / 100).toFixed(2).replace('.', ',') : '';
+  const a2 = d.fxTo ? d.fxTo.amount : d.type === 'transfer' && d.fxFrom ? d.amount : null;
   return '<form id="entryForm" style="display:flex;flex-direction:column;gap:14px" novalidate>' +
     '<div class="seg" role="radiogroup" aria-label="Art"><input type="radio" name="ftype" id="ft-exp" value="expense"' + (d.type !== 'income' && d.type !== 'transfer' ? ' checked' : '') + '><label for="ft-exp">Ausgabe</label><input type="radio" name="ftype" id="ft-inc" value="income"' + (d.type === 'income' ? ' checked' : '') + '><label for="ft-inc">Einnahme</label><input type="radio" name="ftype" id="ft-trf" value="transfer"' + (d.type === 'transfer' ? ' checked' : '') + '><label for="ft-trf">Umbuchung</label></div>' +
-    '<label class="field"><span>Betrag</span><span class="amount-wrap"><b>€</b><input class="input amount" id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(amt) + '"></span></label>' +
+    '<label class="field"><span>Betrag</span><span class="amount-wrap"><b id="f-cur">€</b><input class="input amount" id="f-amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + esc(amt) + '"></span></label>' +
+    '<div class="fxbox" id="f-fx" hidden><label class="field" id="f-amount2-f" hidden><span id="f-amount2-l">Kommt an</span><span class="amount-wrap"><b id="f-cur2">€</b><input class="input amount" id="f-amount2" inputmode="decimal" autocomplete="off" placeholder="0,00" value="' + (a2 != null ? esc((a2 / 100).toFixed(2).replace('.', ',')) : '') + '"></span></label>' +
+    '<label class="field" id="f-rate-f" hidden><span id="f-rate-l">Kurs</span><input class="input" id="f-rate" inputmode="decimal" autocomplete="off"></label><p class="note" id="f-fxhint" style="margin:0"></p></div>' +
     '<div class="field" id="f-merchant-f"' + (d.type === 'transfer' ? ' hidden' : '') + '><label for="f-merchant"><span>Händler oder Zahler</span></label><input class="input" id="f-merchant" autocomplete="off" autocorrect="off" value="' + esc(d.merchant || '') + '" placeholder="z. B. Billa"><div class="chips" id="f-sugg" aria-label="Vorschläge"></div></div>' +
     '<div class="field" id="f-cat-f"' + (d.type === 'transfer' ? ' hidden' : '') + '><label for="f-cat"><span>Kategorie</span></label><div class="chips wrap" id="f-catchips"></div><div class="catall" id="f-catall" hidden></div><div class="impact" id="f-impact" hidden></div><div id="f-split"></div><select class="visually-hidden" id="f-cat" tabindex="-1" aria-hidden="true">' + catOptions(d.type === 'income' ? 'income' : 'expense', d.catId) + '</select></div>' +
     (persons().length ? '<div class="field" id="f-pers-f"><span>Für wen</span><div class="chips wrap" id="f-perschips">' + persons().map(p => '<button type="button" class="qchip" data-pers="' + esc(p.id) + '" aria-pressed="' + (d.persons || []).includes(p.id) + '"><i class="dot" style="--c:var(--c' + (p.color % 20) + ')"></i>' + esc(p.name) + '</button>').join('') + '</div></div>' : '') +
@@ -203,6 +206,28 @@ function mountEntryForm(root, draft, opts){
   $('#f-split', root).addEventListener('change', ev => { const s = ev.target.closest('[data-sp-cat]'); if (s) parts[Number(s.dataset.spCat)].catId = s.value; });
   $('#f-split', root).addEventListener('input', ev => { const a = ev.target.closest('[data-sp-amt]'); if (!a) return; parts[Number(a.dataset.spAmt)].amount = Math.abs(toCents(a.value) || 0); splitNote(); renderImpact(); });
   root.addEventListener('change', ev => { const s = ev.target.closest('[data-item]'); if (!s) return; items[Number(s.dataset.item)].c = s.value; splitByItems(false); });
+  /* Fremdwährung: Betrag in der Währung des Kontos, Umbuchung zwischen Währungen mit zwei Beträgen, Kurs aus Belegen */
+  const parseRate = v => { const r = parseFloat(String(v || '').replace(',', '.')); return r > 0 && r < 100 ? r : null; };
+  function fxState(){
+    const tr = typeVal() === 'transfer', A = cardCur(cardById(cardEl.value)), B = tr ? cardCur(cardById($('#f-to', root).value)) : null;
+    const two = !!(tr && B && B !== A), needRate = A !== 'EUR' && !(two && B === 'EUR'), date = $('#f-date', root).value || today();
+    return {tr, A, B, two, needRate, date, known:needRate ? rateAt(A, date) : null};
+  }
+  let rateTouched = false;
+  function fxSync(){
+    const f = fxState(), box = $('#f-fx', root); if (!box) return;
+    $('#f-cur', root).textContent = curSym(f.A);
+    box.hidden = !(f.two || f.needRate);
+    $('#f-amount2-f', root).hidden = !f.two; if (f.two) { $('#f-cur2', root).textContent = curSym(f.B); $('#f-amount2-l', root).textContent = 'Kommt an in ' + f.B; }
+    $('#f-rate-f', root).hidden = !f.needRate;
+    if (f.needRate) { $('#f-rate-l', root).textContent = 'Kurs: 1 ' + f.A + ' = … €'; if (!rateTouched) $('#f-rate', root).value = f.known ? String(f.known).replace('.', ',') : ''; }
+    const a = Math.abs(toCents(amountEl.value) || 0), b = Math.abs(toCents($('#f-amount2', root).value) || 0), r = parseRate($('#f-rate', root).value);
+    $('#f-fxhint', root).textContent = f.two && (f.A === 'EUR' || f.B === 'EUR') && a && b ? 'Kurs aus dieser Umbuchung: 1 ' + (f.A === 'EUR' ? f.B : f.A) + ' = ' + (f.A === 'EUR' ? a / b : b / a).toFixed(4).replace('.', ',') + ' € – Mike merkt ihn sich.'
+      : f.needRate ? (r && a ? '≈ ' + money(Math.round(a * r)) + (f.known && !rateTouched ? ' · Kurs aus deinen Belegen' : '') : 'Noch kein Kurs bekannt: bitte eintragen. Am besten aus einer Umbuchung oder dem Beleg.') : '';
+  }
+  form.addEventListener('input', ev => { if (ev.target.id === 'f-rate') rateTouched = true; fxSync(); });
+  form.addEventListener('change', () => fxSync());
+  form.addEventListener('click', () => setTimeout(fxSync, 0));
   function renderCardChips(){
     const cur = cardEl.value;
     $('#f-cardchips', root).innerHTML = activeCards(cur).map(c => '<button type="button" class="qchip" data-card="' + esc(c.id) + '" aria-pressed="' + (c.id === cur) + '"><i class="cardglyph" style="--c:var(--c' + (c.color % 20) + ');width:18px;height:12px;border-radius:3px"></i>' + esc(c.name) + '</button>').join('') +
@@ -236,7 +261,7 @@ function mountEntryForm(root, draft, opts){
     const v = merchEl.value.trim().toLowerCase(), m = idx.find(x => x.type === typeVal() && x.merchant.toLowerCase() === v);
     if (m && !draft.id) { if (cats().some(c => c.id === m.catId)) catEl.value = m.catId; if (m.cardId && cardById(m.cardId)) cardEl.value = m.cardId; renderCatChips(); renderCardChips(); }
   });
-  renderCatChips(); renderSugg(); renderCardChips(); renderDay();
+  renderCatChips(); renderSugg(); renderCardChips(); renderDay(); fxSync();
   amountEl.addEventListener('input', () => { splitNote(); renderImpact(); });
   $('#f-tripchips', root).addEventListener('click', ev => { const b = ev.target.closest('[data-trip]'); if (!b) return; tripSel = b.dataset.trip; tripAuto = false; renderTrips(); renderImpact(); });
   const pc = $('#f-perschips', root);
@@ -269,11 +294,24 @@ function mountEntryForm(root, draft, opts){
       for (const p of rows) if (p.catId !== main && splitCat(p.catId)) split.set(p.catId, (split.get(p.catId) || 0) + p.amount);
       if ([...split.values()].reduce((a, v) => a + v, 0) >= Math.abs(cents)) { err.hidden = false; err.textContent = 'Die Teile der Aufteilung ergeben mehr als den Betrag.'; return; }
     }
+    /* Fremdwährung prüfen und in Euro umrechnen */
+    const fs = fxState(), aAbs = Math.abs(cents), bAbs = Math.abs(toCents($('#f-amount2', root).value) || 0), rIn = parseRate($('#f-rate', root).value);
+    let eurAmt = aAbs, fxFrom = null, fxTo = null, learn = null;
+    if (fs.A !== 'EUR' || fs.two) {
+      if (fs.two && !bAbs) { err.hidden = false; err.textContent = 'Bitte eingeben, wie viel in ' + fs.B + ' ankommt.'; $('#f-amount2', root).focus(); return; }
+      if (fs.A !== 'EUR') fxFrom = {cur:fs.A, amount:aAbs};
+      if (fs.tr && fs.B && fs.B !== 'EUR') fxTo = {cur:fs.B, amount:fs.two ? bAbs : aAbs};
+      if (fs.A === 'EUR') { eurAmt = aAbs; if (fs.two) learn = {cur:fs.B, eur:aAbs / bAbs, src:'umbuchung'}; }
+      else if (fs.two && fs.B === 'EUR') { eurAmt = bAbs; learn = {cur:fs.A, eur:bAbs / aAbs, src:'umbuchung'}; }
+      else { const r = rIn || fs.known; if (!r) { err.hidden = false; err.textContent = 'Bitte den Kurs eintragen: wie viel Euro ist 1 ' + fs.A + '?'; $('#f-rate', root).focus(); return; }
+        eurAmt = Math.round(aAbs * r); if (rateTouched && rIn) learn = {cur:fs.A, eur:rIn, src:'manuell'}; }
+    }
     err.hidden = true;
     const btn = $('#f-save', root); btn.disabled = true; btn.textContent = 'Speichert …';
     const e = Object.assign({}, draft, {
-      id:draft.id || newId(), type, amount:Math.abs(cents), date, cardId:$('#f-card', root).value || '', note:$('#f-note', root).value.trim()
+      id:draft.id || newId(), type, amount:eurAmt, date, cardId:$('#f-card', root).value || '', note:$('#f-note', root).value.trim()
     });
+    delete e.fxFrom; delete e.fxTo; if (fxFrom) e.fxFrom = fxFrom; if (fxTo) e.fxTo = fxTo;
     if (type === 'transfer') { e.toCardId = $('#f-to', root).value; e.catId = ''; e.merchant = ''; delete e.tax; delete e.warrantyUntil; }
     else { delete e.toCardId; e.catId = $('#f-cat', root).value; e.merchant = $('#f-merchant', root).value.trim(); }
     if (type !== 'transfer' && persons().length) { const ps = [...root.querySelectorAll('#f-perschips [aria-pressed="true"]')].map(b => b.dataset.pers); if (ps.length) e.persons = ps; else delete e.persons; }
@@ -294,6 +332,7 @@ function mountEntryForm(root, draft, opts){
         const p = clean(S.profile); p.recurring.push(rule); await saveProfile(p);
       }
       await saveEntry(e);
+      if (learn) { const p = clean(S.profile); addRate(p, learn.cur, e.date, learn.eur, learn.src); await saveProfile(p); }
       if (rep) await bookDue(true);
       if (e.cardId) lastCard.set(e.cardId);
       closeSheet();
@@ -386,7 +425,7 @@ function openReconcile(id){
   const recent = allEntries().filter(e => e.cardId === id || e.toCardId === id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
   openSheet('Abgleich: ' + cd.name,
     '<div class="facts"><div><span>Laut App ' + (credit ? 'offen' : 'Stand') + '</span><strong>' + money(st.v) + '</strong></div><div><span>Zuletzt abgeglichen</span><strong>' + (cd.reconciled ? esc(DAYL.format(parseISO(cd.reconciled))) : '–') + '</strong></div></div>' +
-    '<label class="field"><span>' + (credit ? 'Offen laut Bank-App' : 'Stand laut Bank-App') + '</span><span class="amount-wrap"><b>€</b><input class="input amount" id="rc-v" inputmode="decimal" placeholder="0,00"></span></label>' +
+    '<label class="field"><span>' + (credit ? 'Offen laut Bank-App' : 'Stand laut Bank-App') + '</span><span class="amount-wrap"><b>' + curSym(cardCur(cd)) + '</b><input class="input amount" id="rc-v" inputmode="decimal" placeholder="0,00"></span></label>' +
     '<div id="rc-diff"></div>' +
     (recent.length ? '<section class="block"><div class="block-head"><h2>Letzte Buchungen</h2></div><div class="list">' + recent.map(e => entryRow(e, true)).join('') + '</div></section>' : '') +
     '<div class="formfoot"><button class="btn primary" id="rc-ok" style="width:100%" disabled>Stand übernehmen</button></div>',
@@ -487,6 +526,8 @@ function openCard(id){
     '<div class="formgrid"><label class="field"><span>Art</span><select class="input" id="c-kind">' + Object.entries(KIND).map(([k, v]) => '<option value="' + k + '"' + (cd.kind === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label>' +
     '<label class="field"><span>Letzte 4 Ziffern</span><input class="input" id="c-last4" inputmode="numeric" maxlength="4" value="' + esc(cd.last4 || '') + '" placeholder="optional"></label>' +
     '<label class="field"><span>IBAN-Endung</span><input class="input" id="c-iban" maxlength="4" autocapitalize="characters" value="' + esc(cd.ibanLast4 || '') + '" placeholder="optional"></label>' +
+    '<label class="field"><span>Währung</span><select class="input" id="c-cur"' + (used ? ' disabled' : '') + '>' + CURS.map(c => '<option value="' + c + '"' + (cardCur(cd) === c ? ' selected' : '') + '>' + c + '</option>').join('') + '</select></label>' +
+    '<label class="field" id="c-rate-f" hidden><span id="c-rate-l">Kurs</span><input class="input" id="c-rate" inputmode="decimal" placeholder="z. B. 1,07"></label>' +
     '<label class="field" id="c-closing-f"><span>Abrechnungstag</span><input class="input" id="c-closing" inputmode="numeric" maxlength="2" value="' + esc(cd.closingDay || '') + '" placeholder="1–31"></label>' +
     '<label class="field" id="c-start-f"><span id="c-start-l">Kontostand</span><input class="input" id="c-start" inputmode="decimal" value="' + (cd.startBalance != null ? esc(((cd.kind === 'credit' ? -cd.startBalance : cd.startBalance) / 100).toFixed(2).replace('.', ',')) : '') + '" placeholder="laut Bank-App"></label>' +
     '<label class="field" id="c-sdate-f"><span>Stand am Ende von</span><input class="input" type="date" id="c-sdate" value="' + esc(cd.startDate || today()) + '"></label></div>' +
@@ -495,8 +536,9 @@ function openCard(id){
     '<details class="more"' + (cd.activeUntil ? ' open' : '') + '><summary>Konto nicht mehr in Verwendung</summary><label class="field" style="margin-top:8px"><span>Aktiv bis</span><input class="input" type="date" id="c-until" value="' + esc(cd.activeUntil || '') + '"></label><p class="note" style="margin:6px 0 0">Danach verschwindet es aus Auswahl und Gesamtguthaben. Alle Buchungen bleiben in Einträgen und Statistik. Feld leeren = wieder aktiv.</p></details>' +
     '<p class="note" id="c-err" role="alert" hidden></p><div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>' + (id ? '<button class="btn danger" type="button" id="c-del">Löschen</button>' : '') + '</div><div id="c-confirm"></div></form>',
     root => {
-      const sync = () => { const k = $('#c-kind', root).value; $('#c-closing-f', root).hidden = k !== 'credit'; $('#c-start-l', root).textContent = k === 'credit' ? 'Offener Betrag' : 'Kontostand'; };
-      $('#c-kind', root).addEventListener('change', sync); sync();
+      const sync = () => { const k = $('#c-kind', root).value, cur = $('#c-cur', root).value; $('#c-closing-f', root).hidden = k !== 'credit'; $('#c-start-l', root).textContent = (k === 'credit' ? 'Offener Betrag' : 'Kontostand') + (cur !== 'EUR' ? ' in ' + cur : '');
+        const rf = $('#c-rate-f', root); rf.hidden = cur === 'EUR'; if (cur !== 'EUR') { const r = rateAt(cur, today()); $('#c-rate-l', root).textContent = '1 ' + cur + ' = … € (Kurs)'; $('#c-rate', root).placeholder = r ? String(r).replace('.', ',') + ' (aus Belegen)' : 'z. B. 1,07'; } };
+      $('#c-kind', root).addEventListener('change', sync); $('#c-cur', root).addEventListener('change', sync); sync();
       $('#cForm', root).addEventListener('submit', ev => {
         ev.preventDefault();
         const err = $('#c-err', root), name = $('#c-name', root).value.trim(), kind = $('#c-kind', root).value;
@@ -512,8 +554,11 @@ function openCard(id){
         const start = startRaw ? toCents(startRaw) : null;
         if (startRaw && start == null) return fail('Kontostand bitte als Zahl eingeben, z. B. 1.250,00 oder -80,00.');
         const color = Number((root.querySelector('input[name="ccol"]:checked') || {}).value || 0);
+        const cur = $('#c-cur', root).value, rateRaw = $('#c-rate', root).value.trim(), rate = rateRaw ? parseFloat(rateRaw.replace(',', '.')) : null;
+        if (rateRaw && !(rate > 0 && rate < 100)) return fail('Kurs bitte als Zahl eingeben, z. B. 1,07 (Euro für 1 ' + cur + ').');
         const p = clean(S.profile);
-        const next = Object.assign({}, cd, {id:id || newId(), name, kind, last4, ibanLast4:ibanL4, color, closingDay:kind === 'credit' && closing >= 1 ? closing : null, startBalance:start == null ? null : (kind === 'credit' ? -Math.abs(start) : start), startDate:start != null ? ($('#c-sdate', root).value || today()) : null, startAt:start == null ? null : (start === (kind === 'credit' ? -(cd.startBalance || 0) : cd.startBalance) && ($('#c-sdate', root).value || today()) === cd.startDate ? (cd.startAt || null) : new Date().toISOString()), activeUntil:$('#c-until', root).value || null});
+        if (rate) addRate(p, cur, today(), rate, 'manuell');
+        const next = Object.assign({}, cd, {id:id || newId(), name, kind, last4, ibanLast4:ibanL4, color, currency:cur === 'EUR' ? undefined : cur, closingDay:kind === 'credit' && closing >= 1 ? closing : null, startBalance:start == null ? null : (kind === 'credit' ? -Math.abs(start) : start), startDate:start != null ? ($('#c-sdate', root).value || today()) : null, startAt:start == null ? null : (start === (kind === 'credit' ? -(cd.startBalance || 0) : cd.startBalance) && ($('#c-sdate', root).value || today()) === cd.startDate ? (cd.startAt || null) : new Date().toISOString()), activeUntil:$('#c-until', root).value || null});
         if (next.example && name !== cd.name) delete next.example;
         const i = p.cards.findIndex(c => c.id === next.id);
         if (i >= 0) p.cards[i] = next; else p.cards.push(next);

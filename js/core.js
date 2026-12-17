@@ -1,6 +1,6 @@
 // Kassabuch – Hilfsfunktionen, Datenmodell, Speicher (IndexedDB), Beispieldaten
 'use strict';
-const APP_VERSION = '2026.12.17-2';
+const APP_VERSION = '2026.12.17-3';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -254,6 +254,35 @@ function billingPeriod(card, refISO){
   return {from:isoOf(start), to:isoOf(end)};
 }
 /* Anzeige-Stand: Konto/Bar = Guthaben, Kreditkarte = offener Betrag */
+/* ---------- Fremdwährung: Konten in CHF oder USD. Buchungen behalten den Originalbetrag (fxFrom/fxTo), gerechnet wird in Euro (amount) ---------- */
+const CURS = ['EUR', 'CHF', 'USD'];
+const cardCur = c => (c && c.currency) || 'EUR';
+const curFmts = {};
+function fmtCur(c, cur){ if (!cur || cur === 'EUR') return money(c); const f = curFmts[cur] || (curFmts[cur] = new Intl.NumberFormat('de-AT', {style:'currency', currency:cur})); return f.format((c || 0) / 100); }
+const curSym = cur => !cur || cur === 'EUR' ? '€' : cur === 'USD' ? '$' : cur;
+/* Kurs = Euro für 1 Einheit der Fremdwährung. Gelernt aus Umbuchungen und Belegen (beide Beträge bekannt), sonst von Hand */
+function rateAt(cur, date){
+  if (!cur || cur === 'EUR') return 1;
+  const l = (S.profile.fxRates || []).filter(r => r.cur === cur && r.eur > 0); if (!l.length) return null;
+  const before = l.filter(r => r.date <= (date || today())).sort((a, b) => b.date.localeCompare(a.date) || (b.at || '').localeCompare(a.at || ''));
+  return (before[0] || l.slice().sort((a, b) => a.date.localeCompare(b.date))[0]).eur;
+}
+function addRate(p, cur, date, eur, src){
+  if (!cur || cur === 'EUR' || !(eur > 0) || !isFinite(eur)) return;
+  p.fxRates = (p.fxRates || []).filter(r => !(r.cur === cur && r.date === date && r.src === src));
+  p.fxRates.push({cur, date, eur:Math.round(eur * 1e6) / 1e6, src, at:new Date().toISOString()});
+  p.fxRates = p.fxRates.sort((a, b) => a.date.localeCompare(b.date)).slice(-400);
+}
+/* Betrag einer Buchung in der Währung der Von- (from) oder Nach-Seite (to) */
+function amtIn(e, side, cur){
+  const fx = side === 'to' ? e.fxTo : e.fxFrom;
+  if (fx && fx.cur === cur) return fx.amount;
+  if (!cur || cur === 'EUR') return e.amount;
+  const r = rateAt(cur, e.date); return r ? Math.round(e.amount / r) : 0;
+}
+const toEur = (c, cur, date) => { if (!cur || cur === 'EUR') return c; const r = rateAt(cur, date); return r ? Math.round(c * r) : null; };
+/* Originalbetrag fürs Anzeigen: „CHF 12.40“ statt Euro, wenn die Buchung auf einem Fremdwährungskonto liegt */
+const entryAmtLabel = e => e.fxFrom && e.fxFrom.cur !== 'EUR' ? fmtCur(e.fxFrom.amount, e.fxFrom.cur) : money(e.amount);
 function cardStatus(cd){
   const bal = cardBalance(cd); if (bal == null) return {known:false};
   if (cd.kind === 'credit') return bal <= 0 ? {known:true, label:'offen', v:-bal, raw:bal, bad:bal < 0} : {known:true, label:'Guthaben', v:bal, raw:bal};
@@ -262,12 +291,12 @@ function cardStatus(cd){
 function cardBalance(card){
   if (card.startBalance == null) return null;
   let b = card.startBalance;
-  const from = card.startDate || '';
+  const from = card.startDate || '', cur = cardCur(card);
   for (const e of allEntries()) {
     /* Stichtag: Buchungen davor stecken im Stand; am Stichtag selbst zählen nur die nach dem Eintragen erfassten */
     if (from && (e.date < from || (e.date === from && card.startAt && (e.createdAt || '') <= card.startAt))) continue;
-    if (e.type === 'transfer') { if (e.cardId === card.id) b -= e.amount; if (e.toCardId === card.id) b += e.amount; }
-    else if (e.cardId === card.id) b += e.type === 'income' ? e.amount : -e.amount;
+    if (e.type === 'transfer') { if (e.cardId === card.id) b -= amtIn(e, 'from', cur); if (e.toCardId === card.id) b += amtIn(e, 'to', cur); }
+    else if (e.cardId === card.id) b += (e.type === 'income' ? 1 : -1) * amtIn(e, 'from', cur);
   }
   return b;
 }

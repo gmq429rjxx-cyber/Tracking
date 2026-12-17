@@ -27,12 +27,13 @@ function ownBankTarget(p){ const t = (p.merchantRaw || '') + ' ' + (p.merchant |
 function interestCat(){ const inc = cats().filter(c => c.kind === 'income' && !c.saving); const c = inc.find(x => /zins/i.test(x.name)) || inc.find(x => x.id === 'einnahmen') || inc.find(x => /sonstig/i.test(x.name)); return c ? c.id : ''; }
 function topupTarget(p){ return p.kind === 'card' && p.type === 'expense' ? ownBankTarget(p) : ''; }
 function sourceCard(p){
-  const mk = p.bank + ':' + (p.cardLast4 || p.cardCode || '-') + ':' + (p.ibanLast4 || '-');
+  const mk = p.bank + ':' + (p.cardLast4 || p.cardCode || '-') + ':' + (p.ibanLast4 || '-') + (p.cur && p.cur !== 'EUR' ? ':' + p.cur : '');
   const ok = id => id && cardById(id);
   if (ok(S.profile.bankMap[mk])) return {id:S.profile.bankMap[mk], mk};
   if (p.cardLast4) { const c = S.profile.cards.find(c => c.last4 === p.cardLast4); if (c) return {id:c.id, mk}; }
   if (p.ibanLast4) {
-    const c = S.profile.cards.find(c => c.ibanLast4 && c.ibanLast4.toUpperCase() === p.ibanLast4 && (!p.cardLast4 || !c.last4));
+    const pc = p.cur || 'EUR', cs = S.profile.cards.filter(c => c.ibanLast4 && c.ibanLast4.toUpperCase() === p.ibanLast4 && (!p.cardLast4 || !c.last4));
+    const c = cs.find(c => cardCur(c) === pc) || (pc === 'EUR' ? cs[0] : null);   // Yuh: gleiche IBAN, ein Konto je Währung
     if (c) return {id:c.id, mk};
     if (ok(S.profile.ibanMap[p.ibanLast4]) && !p.cardLast4 && !p.cardCode) return {id:S.profile.ibanMap[p.ibanLast4], mk};
   }
@@ -42,7 +43,7 @@ function sourceCard(p){
 function counterCard(p){
   if (p.counterpartyCardLast4) { const c = S.profile.cards.find(c => c.last4 === p.counterpartyCardLast4); return c ? c.id : ''; }
   const l = p.counterpartyIbanLast4; if (!l) return '';
-  const c = S.profile.cards.find(c => c.ibanLast4 && c.ibanLast4.toUpperCase() === l);
+  const cs = S.profile.cards.filter(c => c.ibanLast4 && c.ibanLast4.toUpperCase() === l), c = cs.find(c => cardCur(c) === (p.cur || 'EUR')) || cs[0];
   return c ? c.id : (S.profile.ibanMap[l] && cardById(S.profile.ibanMap[l]) ? S.profile.ibanMap[l] : '');
 }
 function srcLabel(p){ return p.bankName + (p.cardLast4 ? ' · Karte ••' + p.cardLast4 : p.cardCode ? ' · Karte ' + p.cardCode : '') + (p.ibanLast4 ? ' · Konto …' + p.ibanLast4 : ''); }
@@ -65,6 +66,8 @@ async function onBankFiles(files){
     const st = $('#bk-st'); if (st) st.textContent = 'Lese ' + (i + 1) + ' von ' + files.length + ' …';
     try {
       const r = mod.parseBank(await mod.pdfLines(await files[i].arrayBuffer()), files[i].name);
+      /* Fremdwährung (z. B. Yuh in CHF): Originalbetrag merken, gerechnet wird in Euro mit dem Kurs aus deinen Belegen */
+      if (r.ok && r.cur && r.cur !== 'EUR') { const eur = toEur(r.amount, r.cur, r.date); if (eur == null) { failed.push(files[i].name + ': noch kein Kurs für ' + r.cur + ' bekannt. Erst eine Umbuchung nach ' + r.cur + ' importieren oder beim Konto den Kurs eintragen.'); continue; } r.fxAcct = {cur:r.cur, amount:r.amount}; r.amount = eur; }
       if (r.ok) { parsed.push(r); seen[sig(files[i])] = 'bank:' + r.bank + ':' + r.id; } else failed.push(files[i].name + ': ' + r.error);
     } catch (e) { failed.push(files[i].name + ': nicht lesbar'); }
   }
@@ -206,6 +209,7 @@ function renderBankReview(rows, skipped, failed){
             source:'bank', bank:p.bank, bankKeys:[r.key], importKey:r.key, pending:!!p.pending, createdAt:now};
           if (r.type === 'transfer') e.toCardId = r.to; else e.persons = personsFor(e.merchant);
           if (p.fx) e.fx = p.fx; if (p.time) e.time = p.time;
+          if (p.fxAcct) { if (r.type !== 'transfer' || e.cardId === r.cardId) e.fxFrom = p.fxAcct; else e.fxTo = p.fxAcct; }
           r.newId = e.id; put(e);
           if (r.type !== 'transfer' && (p.merchantRaw || p.merchant)) pr.merchantAlias[aliasKey(p.merchantRaw || p.merchant)] = {name:shortMerchant(r.name), catId:r.catId};
         }

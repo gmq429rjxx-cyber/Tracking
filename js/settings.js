@@ -156,7 +156,8 @@ async function exportData(kind, opt){
     return;
   }
   const q = csvCell;
-  const rows = [['ID','Datum','Typ','Betrag','Kategorie','Karte','Händler','Notiz','Personen','Aufteilung','Reise']].concat(list.map(e => [txId(e), e.date, isWithdrawal(e) ? 'Entnahme' : isRefund(e) ? 'Erstattung' : e.type === 'income' ? 'Einnahme' : e.type === 'transfer' ? 'Umbuchung' : 'Ausgabe', (e.amount / 100).toFixed(2).replace('.', ','), e.type === 'transfer' ? '' : catById(e.catId).name, ((cardById(e.cardId) || {}).name || '') + (e.type === 'transfer' ? ' → ' + ((cardById(e.toCardId) || {}).name || '') : ''), e.merchant || '', e.note || '', personNames(e).join(', '), isSplit(e) ? catShares(e).map(([c, v]) => catById(c).name + ' ' + (v / 100).toFixed(2).replace('.', ',')).join('; ') : '', (tripById(e.tripId) || {}).name || '']));
+  const fxc = e => { const f = e.fxFrom || e.fxTo; return f ? [(f.amount / 100).toFixed(2).replace('.', ','), f.cur] : ['', '']; };
+  const rows = [['ID','Datum','Typ','Betrag','Kategorie','Karte','Händler','Notiz','Personen','Aufteilung','Reise','Betrag Original','Währung']].concat(list.map(e => [txId(e), e.date, isWithdrawal(e) ? 'Entnahme' : isRefund(e) ? 'Erstattung' : e.type === 'income' ? 'Einnahme' : e.type === 'transfer' ? 'Umbuchung' : 'Ausgabe', (e.amount / 100).toFixed(2).replace('.', ','), e.type === 'transfer' ? '' : catById(e.catId).name, ((cardById(e.cardId) || {}).name || '') + (e.type === 'transfer' ? ' → ' + ((cardById(e.toCardId) || {}).name || '') : ''), e.merchant || '', e.note || '', personNames(e).join(', '), isSplit(e) ? catShares(e).map(([c, v]) => catById(c).name + ' ' + (v / 100).toFixed(2).replace('.', ',')).join('; ') : '', (tripById(e.tripId) || {}).name || ''].concat(fxc(e))));
   await deliverFile('mike-' + stamp + '.csv', '﻿' + rows.map(r => r.map(q).join(';')).join('\r\n'), 'text/csv');
 }
 /* gibt es schon Budgets? Dann gilt ein neuer Plan erst ab einem Monat */

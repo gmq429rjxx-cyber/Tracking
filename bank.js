@@ -107,7 +107,6 @@ function yuh(lines, text){
   const src = (tot || item).split(' | '), cur = src[1], amt = num(src[2]);
   const date = dmy(val(lines, 'Valutadatum') || val(lines, 'Buchungsdatum') || '') || dmy((lines.find(l => /^[^|]+, \d{2}\.\d{2}\.\d{4}$/.test(l)) || ''));
   if (!date || amt == null) return {ok:false, error:'Yuh: Datum oder Betrag fehlt'};
-  if (cur && cur !== 'EUR') return {ok:false, error:'Yuh: Betrag in ' + cur + ' – Mike bucht bisher nur in Euro'};
   const credit = /gutgeschrieben|Gutschrift/i.test(text) && !/belastet|Belastung/i.test(text);
   const descr = item.split(' | ')[0] || '';
   const ref = (text.match(/Unsere Referenz:\s*([\w-]+)/) || [])[1];
@@ -115,7 +114,7 @@ function yuh(lines, text){
   const bi = after(lines, /^(Im Auftrag von|Zugunsten von|Begünstigter|Empfänger|Auftraggeber)\b/), block = bi >= 0 ? lines.slice(bi + 1, bi + 7) : [];
   const name = (block[0] || '').split(' | ')[0].trim(), cIban = block.map(ibanIn).find(Boolean) || '';
   const own = val(lines, 'IBAN:'), card = /Karte|Kartenzahlung|Debit/i.test(descr);
-  return {ok:true, bank:'yuh', bankName:'Yuh', id:'yuh-' + (ref || hash(date + amt + descr + name)), date, amount:Math.abs(amt), type:credit ? 'income' : 'expense',
+  return {ok:true, bank:'yuh', bankName:'Yuh', id:'yuh-' + (ref || hash(date + amt + descr + name)), date, amount:Math.abs(amt), cur:cur || 'EUR', type:credit ? 'income' : 'expense',
     merchant:card ? descr : name || descr, merchantRaw:name || descr, reference:descr, cardLast4:'', cardCode:'', ibanLast4:own ? ibanIn(own.replace(/\s/g, '')) : '',
     pending:false, kind:card ? 'card' : 'transfer', counterpartyIbanLast4:cIban};
 }

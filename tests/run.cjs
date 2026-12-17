@@ -523,7 +523,7 @@ async function addEntry({amount, merchant, cat, card}){
     await fresh(); const r = await page.evaluate(async () => { const m = await import('./bank.js'); return m.parseBank(['Revolut Bank UAB', 'Karteneinzahlungsbeleg', 'Betrag | €12.34', 'Transaktionsdatum | 01.10.2026, 10:00:00', 'Kartennummer | 400000 **** 1111', 'Status | ABGESCHLOSSEN', 'ID für Nachverfolgung/System | test-1', 'Name der Empfängerbank | MUSTERBANK AG'], 'x.pdf'); });
     ok(r.ok && r.kind === 'transfer' && r.amount === 1234 && r.date === '2026-10-01' && r.counterpartyCardLast4 === '1111', JSON.stringify(r));
   });
-  await test('Yuh-Transaktionsbeleg: Gutschrift vom eigenen Konto wird Umbuchung, CHF wird abgelehnt', async () => {
+  await test('Yuh-Transaktionsbeleg: Gutschrift wird Umbuchung, CHF-Beleg geht aufs CHF-Konto', async () => {
     await fresh(); const r = await page.evaluate(async () => { const m = await import('./bank.js');
       const base = ['TRANSAKTIONSBELEG', 'Kunde: | 1000000', 'IBAN: | CH9300762011623852957', 'Max Muster', 'Musterweg 1', '1234 Musterort', 'AUSTRIA', 'Gland, 05.12.2026',
         'Zahlungsverkehr - Gutschrift | Unsere Referenz: 9990001', 'Wir haben Ihrem Konto den folgenden Betrag gutgeschrieben:', 'Kontonummer | 100000000', 'Valutadatum | 05.12.2026',
@@ -531,10 +531,13 @@ async function addEntry({amount, merchant, cat, card}){
         'Die Bankdienstleistungen für Yuh werden von Swissquote Bank AG erbracht, einer Bank, | Formular ohne Unterschrift | SE&O.'];
       return [m.parseBank(base, 'y.pdf'), m.parseBank(base.map(l => l.replace(/EUR/g, 'CHF')), 'y.pdf')]; });
     ok(r[0].ok && r[0].bank === 'yuh' && r[0].kind === 'transfer' && r[0].type === 'income' && r[0].amount === 125000 && r[0].date === '2026-12-05' && r[0].ibanLast4 === '2957' && r[0].counterpartyIbanLast4 === '3201' && r[0].id === 'yuh-9990001', JSON.stringify(r[0]));
-    ok(!r[1].ok && /CHF/.test(r[1].error), JSON.stringify(r[1]));
+    ok(r[1].ok && r[1].cur === 'CHF' && r[1].amount === 125000, JSON.stringify(r[1]));
     await page.evaluate(async () => { const pr = clean(S.profile); pr.cards = [{id:'g', name:'Giro', kind:'debit', color:2, last4:'', ibanLast4:'3201', startBalance:0, startDate:'2026-12-01'}, {id:'y', name:'Yuh', kind:'debit', color:5, last4:'', ibanLast4:'2957', startBalance:0, startDate:'2026-12-01'}]; await saveProfile(pr); });
     const cc = await page.evaluate(() => counterCard({counterpartyIbanLast4:'3201'}) + '|' + sourceCard({bank:'yuh', ibanLast4:'2957'}).id);
     ok(cc === 'g|y', 'Konten-Zuordnung: ' + cc);
+    await page.evaluate(async () => { const pr = clean(S.profile); pr.cards.push({id:'yc', name:'Yuh CHF', kind:'debit', color:6, last4:'', ibanLast4:'2957', currency:'CHF', startBalance:0, startDate:'2026-12-01'}); await saveProfile(pr); });
+    const cc2 = await page.evaluate(() => [sourceCard({bank:'yuh', ibanLast4:'2957', cur:'CHF'}).id, sourceCard({bank:'yuh', ibanLast4:'2957', cur:'EUR'}).id, counterCard({counterpartyIbanLast4:'2957'})].join('|'));
+    ok(cc2 === 'yc|y|y', 'Yuh je Währung: ' + cc2);
   });
   await test('Revolut-Kartenzahlung auf Englisch wird gelesen', async () => {
     await fresh(); const r = await page.evaluate(async () => { const m = await import('./bank.js');
@@ -1071,6 +1074,28 @@ async function addEntry({amount, merchant, cat, card}){
     const r = await page.evaluate(() => { const k = mkey(today()), n = dim(k), d = parseISO(today()).getDate(); return {d, want:100000 + 300000 - d * 1000 + 100000 - 1000 * (n - d)}; });
     if (r.d >= 3) { const t = (await page.innerText('.fcline')).replace(/\s+/g, ' ');
       ok(t.includes('Stand am Monatsende ca.') && t.replace(/\s/g, '').includes((await page.evaluate(w => money0(w), r.want)).replace(/\s/g, '')) && /\+€\s?1\.000 Einnahmen/.test(t), 'Zeile: ' + t + ' erwartet ' + r.want); }
+  });
+  await test('Fremdwährung: Umbuchung EUR → CHF lernt den Kurs, CHF-Ausgabe wird umgerechnet, Kontostand in CHF', async () => {
+    await fresh();
+    await page.evaluate(async () => { const pr = clean(S.profile); pr.cards = [{id:'g', name:'Giro', kind:'debit', color:2, last4:'', startBalance:100000, startDate:addDays(today(), -1)}, {id:'y', name:'Yuh CHF', kind:'debit', color:5, last4:'', currency:'CHF', startBalance:0, startDate:addDays(today(), -1)}]; await saveProfile(pr); render(); });
+    await page.evaluate(() => openEntry(null, {type:'transfer', cardId:'g', toCardId:'y'})); await page.waitForTimeout(300);
+    await page.fill('#f-amount', '500'); await page.waitForTimeout(100);
+    ok(!(await page.$eval('#f-amount2-f', el => el.hidden)), 'zweiter Betrag fehlt');
+    await page.fill('#f-amount2', '465,30'); await page.waitForTimeout(100);
+    ok(/1 CHF = 1,0746/.test(await page.innerText('#f-fxhint')), 'Kurs-Hinweis: ' + await page.innerText('#f-fxhint'));
+    await page.click('#f-save'); await page.waitForTimeout(400);
+    const r1 = await page.evaluate(() => ({rate:rateAt('CHF', today()), y:cardBalance(cardById('y')), g:cardBalance(cardById('g'))}));
+    ok(Math.abs(r1.rate - 1.074576) < 0.00001 && r1.y === 46530 && r1.g === 50000, 'nach Umbuchung: ' + JSON.stringify(r1));
+    await page.evaluate(() => openEntry(null, {type:'expense', cardId:'y'})); await page.waitForTimeout(300);
+    ok((await page.innerText('#f-cur')) === 'CHF', 'Währungszeichen');
+    await page.fill('#f-amount', '12,40'); await page.fill('#f-merchant', 'Coop'); await page.waitForTimeout(100);
+    ok(/≈ €\s?13,32/.test(await page.innerText('#f-fxhint')), 'Umrechnung: ' + await page.innerText('#f-fxhint'));
+    await page.click('#f-save'); await page.waitForTimeout(400);
+    const r2 = await page.evaluate(() => { const e = allEntries().find(x => x.merchant === 'Coop'); return {amt:e.amount, fx:e.fxFrom, y:cardBalance(cardById('y'))}; });
+    ok(r2.amt === 1332 && r2.fx.cur === 'CHF' && r2.fx.amount === 1240 && r2.y === 45290, 'Ausgabe: ' + JSON.stringify(r2));
+    await go('uebersicht');
+    const t = (await page.innerText('#view')).replace(/\s+/g, ' ');
+    ok(/CHF\s?452,90/.test(t) && /CHF\s?12,40/.test(t), 'Anzeige: ' + t.slice(0, 600));
   });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
