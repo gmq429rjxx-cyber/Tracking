@@ -1,4 +1,4 @@
-// Kassabuch: Bank-PDFs lokal lesen (Revolut, Trade Republic, Raiffeisen).
+// Mike: Bank-PDFs lokal lesen (Revolut, Trade Republic, Raiffeisen, Yuh).
 // Läuft komplett im Browser. Es wird nichts hochgeladen.
 import * as pdfjs from './vendor/pdf.min.mjs';
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('./vendor/pdf.worker.min.mjs', import.meta.url).href;
@@ -95,10 +95,30 @@ export function parseBank(lines, fileName){
     if (/Revolut Bank UAB/i.test(text)) return /Karteneinzahlungsbeleg|Card (deposit|top-?up) receipt/i.test(text) || /card-deposit-receipt/i.test(fileName || '') ? revolutTopup(lines) : /Überweisungsbestätigung/.test(text) ? revolutTransfer(lines) : revolut(lines);
     if (/TRADE REPUBLIC/i.test(text)) return /ÜBERWEISUNGSBESTÄTIGUNG/.test(text) ? trTransfer(lines, text, fileName) : /^ABRECHNUNG ZINSEN/m.test(text) ? trInterest(lines, text, fileName) : tradeRepublic(lines, text, fileName);
     if (/Raiffeisen/i.test(text) && /Buchungstext/.test(text)) return raiffeisen(lines, fileName);
+    if (/Swissquote Bank AG/i.test(text) && /\bYuh\b/i.test(text)) return yuh(lines, text);
   } catch (e) { return {ok:false, error:'Lesefehler: ' + (e && e.message || e)}; }
   return {ok:false, error:'Bank oder Format nicht erkannt'};
 }
 
+/* Yuh (Swissquote): Transaktionsbeleg je Buchung. Gutschrift/Belastung, Betrag in der Zeile „Total | EUR | 500.00“ */
+function yuh(lines, text){
+  const num = s => amountOf(String(s || '').replace(/['’]/g, ''));
+  const tot = lines.find(l => /^Total \| [A-Z]{3} \| /.test(l)), item = lines.find(l => /^(?!Total \|).+ \| [A-Z]{3} \| -?[\d'’.,]+$/.test(l)) || '';
+  const src = (tot || item).split(' | '), cur = src[1], amt = num(src[2]);
+  const date = dmy(val(lines, 'Valutadatum') || val(lines, 'Buchungsdatum') || '') || dmy((lines.find(l => /^[^|]+, \d{2}\.\d{2}\.\d{4}$/.test(l)) || ''));
+  if (!date || amt == null) return {ok:false, error:'Yuh: Datum oder Betrag fehlt'};
+  if (cur && cur !== 'EUR') return {ok:false, error:'Yuh: Betrag in ' + cur + ' – Mike bucht bisher nur in Euro'};
+  const credit = /gutgeschrieben|Gutschrift/i.test(text) && !/belastet|Belastung/i.test(text);
+  const descr = item.split(' | ')[0] || '';
+  const ref = (text.match(/Unsere Referenz:\s*([\w-]+)/) || [])[1];
+  /* Gegenpartei: Block „Im Auftrag von“ (Gutschrift) bzw. „Zugunsten von“/„Begünstigter“ (Belastung) */
+  const bi = after(lines, /^(Im Auftrag von|Zugunsten von|Begünstigter|Empfänger|Auftraggeber)\b/), block = bi >= 0 ? lines.slice(bi + 1, bi + 7) : [];
+  const name = (block[0] || '').split(' | ')[0].trim(), cIban = block.map(ibanIn).find(Boolean) || '';
+  const own = val(lines, 'IBAN:'), card = /Karte|Kartenzahlung|Debit/i.test(descr);
+  return {ok:true, bank:'yuh', bankName:'Yuh', id:'yuh-' + (ref || hash(date + amt + descr + name)), date, amount:Math.abs(amt), type:credit ? 'income' : 'expense',
+    merchant:card ? descr : name || descr, merchantRaw:name || descr, reference:descr, cardLast4:'', cardCode:'', ibanLast4:own ? ibanIn(own.replace(/\s/g, '')) : '',
+    pending:false, kind:card ? 'card' : 'transfer', counterpartyIbanLast4:cIban};
+}
 function revolut(lines){
   /* zwei Varianten: vorgemerkt („Startdatum | … | Geldausgang“) und gebucht („Datum | … | Geldausgang | Geldeingang | Kontostand“) */
   const hi = lines.findIndex(l => /^(Start)?[Dd]atum \||^(Start )?[Dd]ate \|/.test(l));   // Deutsch oder Englisch (App-Sprache)

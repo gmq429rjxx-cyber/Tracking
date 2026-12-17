@@ -523,6 +523,19 @@ async function addEntry({amount, merchant, cat, card}){
     await fresh(); const r = await page.evaluate(async () => { const m = await import('./bank.js'); return m.parseBank(['Revolut Bank UAB', 'Karteneinzahlungsbeleg', 'Betrag | €12.34', 'Transaktionsdatum | 01.10.2026, 10:00:00', 'Kartennummer | 400000 **** 1111', 'Status | ABGESCHLOSSEN', 'ID für Nachverfolgung/System | test-1', 'Name der Empfängerbank | MUSTERBANK AG'], 'x.pdf'); });
     ok(r.ok && r.kind === 'transfer' && r.amount === 1234 && r.date === '2026-10-01' && r.counterpartyCardLast4 === '1111', JSON.stringify(r));
   });
+  await test('Yuh-Transaktionsbeleg: Gutschrift vom eigenen Konto wird Umbuchung, CHF wird abgelehnt', async () => {
+    await fresh(); const r = await page.evaluate(async () => { const m = await import('./bank.js');
+      const base = ['TRANSAKTIONSBELEG', 'Kunde: | 1000000', 'IBAN: | CH9300762011623852957', 'Max Muster', 'Musterweg 1', '1234 Musterort', 'AUSTRIA', 'Gland, 05.12.2026',
+        'Zahlungsverkehr - Gutschrift | Unsere Referenz: 9990001', 'Wir haben Ihrem Konto den folgenden Betrag gutgeschrieben:', 'Kontonummer | 100000000', 'Valutadatum | 05.12.2026',
+        'Eingehende Überweisung | EUR | 1\'250.00', 'Total | EUR | 1\'250.00', 'Im Auftrag von', 'Muster Max', 'Musterweg, 1', '1234 Musterort', 'AT', 'AT611904300234573201',
+        'Die Bankdienstleistungen für Yuh werden von Swissquote Bank AG erbracht, einer Bank, | Formular ohne Unterschrift | SE&O.'];
+      return [m.parseBank(base, 'y.pdf'), m.parseBank(base.map(l => l.replace(/EUR/g, 'CHF')), 'y.pdf')]; });
+    ok(r[0].ok && r[0].bank === 'yuh' && r[0].kind === 'transfer' && r[0].type === 'income' && r[0].amount === 125000 && r[0].date === '2026-12-05' && r[0].ibanLast4 === '2957' && r[0].counterpartyIbanLast4 === '3201' && r[0].id === 'yuh-9990001', JSON.stringify(r[0]));
+    ok(!r[1].ok && /CHF/.test(r[1].error), JSON.stringify(r[1]));
+    await page.evaluate(async () => { const pr = clean(S.profile); pr.cards = [{id:'g', name:'Giro', kind:'debit', color:2, last4:'', ibanLast4:'3201', startBalance:0, startDate:'2026-12-01'}, {id:'y', name:'Yuh', kind:'debit', color:5, last4:'', ibanLast4:'2957', startBalance:0, startDate:'2026-12-01'}]; await saveProfile(pr); });
+    const cc = await page.evaluate(() => counterCard({counterpartyIbanLast4:'3201'}) + '|' + sourceCard({bank:'yuh', ibanLast4:'2957'}).id);
+    ok(cc === 'g|y', 'Konten-Zuordnung: ' + cc);
+  });
   await test('Revolut-Kartenzahlung auf Englisch wird gelesen', async () => {
     await fresh(); const r = await page.evaluate(async () => { const m = await import('./bank.js');
       return m.parseBank(['Revolut Bank UAB', 'Date | Description | Money out | Money in | Balance', '5 Dec 2026 | Musterladen | €23.90 | | €100.00', 'To: MUSTERLADEN WIEN', 'Card: 400000******4444', 'Authorisation code: 123456'], 'x.pdf'); });

@@ -19,7 +19,7 @@ function bankCard(bank){
   const top = Object.entries(n).sort((x, y) => y[1] - x[1]);
   return top.length && (top.length === 1 || top[0][1] > top[1][1] * 3) ? top[0][0] : '';
 }
-const OWN_BANKS = [['revolut', /revolut/i], ['tr', /trade\s*republic/i]];
+const OWN_BANKS = [['revolut', /revolut/i], ['tr', /trade\s*republic/i], ['yuh', /\byuh\b|swissquote/i]];
 /* Kartenzahlung an eine eigene Bank (Aufladung) -> Karte dieser Bank */
 /* eigene Bank im Buchungstext (Aufladung, Lastschrift des Brokers …) → deren Karte/Konto */
 function ownBankTarget(p){ const t = (p.merchantRaw || '') + ' ' + (p.merchant || ''); for (const [b, rx] of OWN_BANKS) if (b !== p.bank && rx.test(t)) return bankCard(b); return ''; }
