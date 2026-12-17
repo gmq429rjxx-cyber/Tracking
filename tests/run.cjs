@@ -523,6 +523,18 @@ async function addEntry({amount, merchant, cat, card}){
     await fresh(); const r = await page.evaluate(async () => { const m = await import('./bank.js'); return m.parseBank(['Revolut Bank UAB', 'Karteneinzahlungsbeleg', 'Betrag | €12.34', 'Transaktionsdatum | 01.10.2026, 10:00:00', 'Kartennummer | 400000 **** 1111', 'Status | ABGESCHLOSSEN', 'ID für Nachverfolgung/System | test-1', 'Name der Empfängerbank | MUSTERBANK AG'], 'x.pdf'); });
     ok(r.ok && r.kind === 'transfer' && r.amount === 1234 && r.date === '2026-10-01' && r.counterpartyCardLast4 === '1111', JSON.stringify(r));
   });
+  await test('Revolut-Kartenzahlung auf Englisch wird gelesen', async () => {
+    await fresh(); const r = await page.evaluate(async () => { const m = await import('./bank.js');
+      return m.parseBank(['Revolut Bank UAB', 'Date | Description | Money out | Money in | Balance', '5 Dec 2026 | Musterladen | €23.90 | | €100.00', 'To: MUSTERLADEN WIEN', 'Card: 400000******4444', 'Authorisation code: 123456'], 'x.pdf'); });
+    ok(r.ok && r.type === 'expense' && r.amount === 2390 && r.date === '2026-12-05' && r.cardLast4 === '4444' && r.merchantRaw === 'MUSTERLADEN WIEN', JSON.stringify(r));
+  });
+  await test('Revolut-Aufladung auf Englisch (Card deposit receipt) wird Umbuchung', async () => {
+    await fresh(); const r = await page.evaluate(async () => { const m = await import('./bank.js');
+      return [m.parseBank(['Revolut Bank UAB', 'Card deposit receipt', 'Amount | €1,250.00', 'Transaction date | 3 Dec 2026, 09:15', 'Card number | 400000 **** 2222', 'Status | COMPLETED', 'Recipient bank name | MUSTERBANK AG'], 'card-deposit-receipt_en-gb_abc.pdf'),
+        m.parseBank(['Revolut Bank UAB', 'Some heading', 'Amount | €40.00', 'Date | Dec 4, 2026', 'Card | **** 3333'], 'card-deposit-receipt_en-gb_def.pdf')]; });
+    ok(r[0].ok && r[0].kind === 'transfer' && r[0].topup && r[0].amount === 125000 && r[0].date === '2026-12-03' && r[0].counterpartyCardLast4 === '2222' && r[0].time === '09:15' && !r[0].pending && /Musterbank/.test(r[0].merchant), JSON.stringify(r[0]));
+    ok(r[1].ok && r[1].amount === 4000 && r[1].date === '2026-12-04' && r[1].counterpartyCardLast4 === '3333', JSON.stringify(r[1]));
+  });
   await test('Bank-Import über die Oberfläche: PDF-Leser lädt (auch aus js/)', async () => {
     await fresh();
     const pdf = (() => { const objs = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>', null, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];

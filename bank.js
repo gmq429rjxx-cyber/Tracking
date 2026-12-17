@@ -92,7 +92,7 @@ export function parseBank(lines, fileName){
   try {
     /* Raiffeisen-Buchungsbeleg zuerst: im Buchungstext kann eine andere Bank stehen (z. B. Lastschrift von Trade Republic) */
     if (/^Bank \| Raiffeisen/im.test(text) && /^Buchungsdatum \|/m.test(text)) return raiffeisen(lines, fileName);
-    if (/Revolut Bank UAB/i.test(text)) return /Karteneinzahlungsbeleg/.test(text) ? revolutTopup(lines) : /Überweisungsbestätigung/.test(text) ? revolutTransfer(lines) : revolut(lines);
+    if (/Revolut Bank UAB/i.test(text)) return /Karteneinzahlungsbeleg|Card (deposit|top-?up) receipt/i.test(text) || /card-deposit-receipt/i.test(fileName || '') ? revolutTopup(lines) : /Überweisungsbestätigung/.test(text) ? revolutTransfer(lines) : revolut(lines);
     if (/TRADE REPUBLIC/i.test(text)) return /ÜBERWEISUNGSBESTÄTIGUNG/.test(text) ? trTransfer(lines, text, fileName) : /^ABRECHNUNG ZINSEN/m.test(text) ? trInterest(lines, text, fileName) : tradeRepublic(lines, text, fileName);
     if (/Raiffeisen/i.test(text) && /Buchungstext/.test(text)) return raiffeisen(lines, fileName);
   } catch (e) { return {ok:false, error:'Lesefehler: ' + (e && e.message || e)}; }
@@ -101,22 +101,23 @@ export function parseBank(lines, fileName){
 
 function revolut(lines){
   /* zwei Varianten: vorgemerkt („Startdatum | … | Geldausgang“) und gebucht („Datum | … | Geldausgang | Geldeingang | Kontostand“) */
-  const hi = lines.findIndex(l => /^(Start)?[Dd]atum \|/.test(l));
+  const hi = lines.findIndex(l => /^(Start)?[Dd]atum \||^(Start )?[Dd]ate \|/.test(l));   // Deutsch oder Englisch (App-Sprache)
   if (hi < 0) return {ok:false, error:'Revolut: Tabelle nicht gefunden'};
-  const header = lines[hi], row = lines[hi + 1] || '', bal = /Kontostand\s*$/.test(header);
+  const header = lines[hi], row = lines[hi + 1] || '', bal = /(Kontostand|Balance)\s*$/.test(header);
   const parts = row.split(' | ');
   if (bal && parts.length < 4) return {ok:false, error:'Revolut: Betrag oder Kontostand fehlt'};
   const cut = bal ? 2 : 1;
-  const date = dmy(parts[0]), amt = amountOf(parts[parts.length - cut]);
+  const date = anyDate(parts[0]), amt = amountOf(parts[parts.length - cut]);
   if (!date || amt == null) return {ok:false, error:'Revolut: Datum oder Betrag fehlt'};
   const rest = lines.slice(hi + 2, hi + 8);
-  const to = rest.find(l => /^An:/.test(l)), from = rest.find(l => /^Von:/.test(l));
-  const card = rest.find(l => /^Karte:/.test(l)), auth = rest.find(l => /^Autorisierungscode:/.test(l));
-  const income = /Geldeingang/.test(header) && !/Geldausgang/.test(header) || (!!from && !to) || amt < 0 && /Geldeingang/.test(header);
+  const to = rest.find(l => /^(An|To):/.test(l)), from = rest.find(l => /^(Von|From):/.test(l));
+  const card = rest.find(l => /^(Karte|Card):/.test(l)), auth = rest.find(l => /^(Autorisierungscode|Authori[sz]ation code):/.test(l));
+  const IN = /Geldeingang|Money in/i, OUT = /Geldausgang|Money out/i;
+  const income = IN.test(header) && !OUT.test(header) || (!!from && !to) || amt < 0 && IN.test(header);
   /* ohne Autorisierungscode: Kontostand macht gleiche Beträge am selben Tag unterscheidbar */
   const id = auth ? auth.split(':')[1].trim() : hash(date + amt + (bal ? row : parts[1]));
   return {ok:true, bank:'revolut', bankName:'Revolut', id:id + '-' + date, date, amount:Math.abs(amt), type:income ? 'income' : 'expense',
-    refund:income && !!card, merchant:(parts.slice(1, -cut).join(' ') || '').trim(), merchantRaw:(to || from || '').replace(/^(An|Von):\s*/, '').trim(),
+    refund:income && !!card, merchant:(parts.slice(1, -cut).join(' ') || '').trim(), merchantRaw:(to || from || '').replace(/^(An|Von|To|From):\s*/, '').trim(),
     cardLast4:card ? last4(card.split(':')[1]) : '', cardCode:'', ibanLast4:ibanLast4(lines), pending:false, kind:'card'};
 }
 
@@ -192,15 +193,28 @@ function trTransfer(lines, text, fileName){
     pending:!/Ausgeführt/i.test(row), kind:'transfer', counterpartyIbanLast4:ibanIn(cp[1] || '')};
 }
 /* Aufladung des Revolut-Kontos mit einer fremden Karte (z. B. Raiffeisen-Kreditkarte): Geld kommt bei Revolut an, Gegenseite ist die Karte */
+/* Englische Monatsnamen (App-Sprache Englisch): „17 Dec 2026“ oder „Dec 17, 2026“ */
+const MON_EN = {jan:1, feb:2, mar:3, apr:4, may:5, jun:6, jul:7, aug:8, sep:9, oct:10, nov:11, dec:12};
+const anyDate = s => { const d = dmy(s); if (d) return d; const t = String(s || '');
+  let m = t.match(/\b(\d{1,2})\.? ([A-Za-z]{3})[a-z]*\.? (\d{4})/), mo;
+  if (m && (mo = MON_EN[m[2].toLowerCase()])) return m[3] + '-' + String(mo).padStart(2, '0') + '-' + m[1].padStart(2, '0');
+  m = t.match(/\b([A-Za-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})/);
+  if (m && (mo = MON_EN[m[1].toLowerCase()])) return m[3] + '-' + String(mo).padStart(2, '0') + '-' + m[2].padStart(2, '0');
+  return null; };
+/* Feld nach einer von mehreren Beschriftungen (Deutsch oder Englisch), Groß/klein egal */
+const valAny = (lines, labels) => { for (const lb of labels) { const l = lines.find(x => x.toLowerCase().startsWith(lb.toLowerCase() + ' |')); if (l) return l.slice(lb.length + 2).trim(); } return null; };
+/* Kartenaufladung (Revolut „Karteneinzahlungsbeleg“ bzw. „Card deposit receipt“) → Umbuchung von der eigenen Karte */
 function revolutTopup(lines){
-  const amt = amountOf(val(lines, 'Betrag')), date = dmy(val(lines, 'Transaktionsdatum') || '');
+  const amtS = valAny(lines, ['Betrag', 'Amount', 'Total amount']) || (lines.find(l => /€\s?\d/.test(l)) || '').replace(/^[^€]*/, '').split(' | ')[0];
+  const dateS = valAny(lines, ['Transaktionsdatum', 'Transaction date', 'Date', 'Datum']) || lines.find(l => anyDate(l)) || '';
+  const amt = amountOf(amtS), date = anyDate(dateS);
   if (!date || amt == null) return {ok:false, error:'Revolut: Aufladung nicht lesbar'};
-  const tm = (val(lines, 'Transaktionsdatum') || '').match(/(\d{2}:\d{2})/);
-  const id = val(lines, 'ID für Nachverfolgung/System') || val(lines, 'Abfragereferenz') || hash(date + amt + val(lines, 'Kartennummer'));
-  const issuer = (val(lines, 'Name der Empfängerbank') || '').replace(/\b(AG|INTERNATIONAL|BANK)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  const tm = dateS.match(/(\d{1,2}:\d{2})/), cardNo = valAny(lines, ['Kartennummer', 'Card number', 'Card']);
+  const id = valAny(lines, ['ID für Nachverfolgung/System', 'Abfragereferenz', 'Tracking/System ID', 'Tracking ID', 'System ID', 'Transaction ID', 'Reference']) || hash(date + amt + cardNo);
+  const issuer = (valAny(lines, ['Name der Empfängerbank', 'Recipient bank name', 'Recipient bank', 'Issuing bank', 'Bank name', 'Card issuer']) || '').replace(/\b(AG|INTERNATIONAL|BANK)\b/gi, ' ').replace(/\s+/g, ' ').trim();
   return {ok:true, bank:'revolut', bankName:'Revolut', id:'topup-' + id, date, amount:Math.abs(amt), type:'income',
     merchant:'Aufladung' + (issuer ? ' von ' + titleCase(issuer) : ''), merchantRaw:'Karteneinzahlung', cardLast4:'', cardCode:'', ibanLast4:'',
-    pending:!/ABGESCHLOSSEN|COMPLETED/i.test(val(lines, 'Status') || ''), time:tm ? tm[1] : null, kind:'transfer', counterpartyCardLast4:last4(val(lines, 'Kartennummer')), topup:true};
+    pending:!/ABGESCHLOSSEN|COMPLETED|COMPLETE/i.test(valAny(lines, ['Status', 'State']) || 'COMPLETED'), time:tm ? tm[1] : null, kind:'transfer', counterpartyCardLast4:last4(cardNo), topup:true};
 }
 function revolutTransfer(lines){
   const amt = amountOf(val(lines, 'Betrag')), date = dmy(val(lines, 'Veranlassungsdatum') || val(lines, 'Wertstellungsdatum') || '');
