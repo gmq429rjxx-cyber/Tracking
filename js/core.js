@@ -1,6 +1,6 @@
 // Kassabuch – Hilfsfunktionen, Datenmodell, Speicher (IndexedDB), Beispieldaten
 'use strict';
-const APP_VERSION = '2026.12.17-3';
+const APP_VERSION = '2026.12.17-4';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -282,6 +282,11 @@ function amtIn(e, side, cur){
 }
 const toEur = (c, cur, date) => { if (!cur || cur === 'EUR') return c; const r = rateAt(cur, date); return r ? Math.round(c * r) : null; };
 /* Originalbetrag fürs Anzeigen: „CHF 12.40“ statt Euro, wenn die Buchung auf einem Fremdwährungskonto liegt */
+/* Währungs-Unterkonten (z. B. Yuh CHF unter Yuh): eigenes Konto mit parentId, gleiche Karten- und IBAN-Endung */
+const isPocket = c => !!(c && c.parentId && S.profile.cards.some(x => x.id === c.parentId));
+const pocketsOf = id => S.profile.cards.filter(c => c.parentId === id);
+/* Konto derselben Familie in einer Währung (Haupt- oder Unterkonto), sonst null */
+function curSibling(cardId, cur){ const c = cardById(cardId); if (!c || !cur) return null; const base = isPocket(c) ? cardById(c.parentId) : c; return [base].concat(pocketsOf(base.id)).find(x => cardCur(x) === cur) || null; }
 const entryAmtLabel = e => e.fxFrom && e.fxFrom.cur !== 'EUR' ? fmtCur(e.fxFrom.amount, e.fxFrom.cur) : money(e.amount);
 function cardStatus(cd){
   const bal = cardBalance(cd); if (bal == null) return {known:false};

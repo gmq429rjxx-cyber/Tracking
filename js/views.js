@@ -104,7 +104,8 @@ function viewOverview(){
   h += '<section class="block"><div class="block-head"><h2>Konten</h2><button class="linkbtn" data-act="tab" data-tab="karten">Verwalten</button></div>';
   if (!S.profile.cards.length) h += '<div class="list"><div class="empty">' + mikeEmpty('wave') + '<strong>Keine Karten angelegt</strong><span>Lege deine Konten, Karten und Bargeld an, um den Stand zu sehen.</span><button class="btn small" data-act="card-add">Karte hinzufügen</button></div></div>';
   else {
-    const stats = activeCards().map(cd => ({cd, st:cardStatus(cd)})), known = stats.filter(x => x.st.known);
+    const ord = []; for (const c of activeCards()) if (!isPocket(c)) { ord.push(c); for (const p of pocketsOf(c.id)) if (!isInactive(p)) ord.push(p); }
+    const stats = ord.map(cd => ({cd, st:cardStatus(cd)})), known = stats.filter(x => x.st.known);
     if (known.length) {
       const eurOf = x => toEur(x.st.raw, cardCur(x.cd), today()) || 0, tot = known.reduce((a, x) => a + eurOf(x), 0), open = known.filter(x => x.cd.kind === 'credit').reduce((a, x) => a - Math.min(0, eurOf(x)), 0);
       h += '<div class="sumline"><div><div class="note">Gesamt' + (known.length < stats.length ? ' · ' + known.length + ' von ' + stats.length + ' Konten' : '') + '</div>' + (open ? '<div class="note">inkl. Kreditkarten offen − ' + money(open) + '</div>' : '') + '</div><strong class="num' + (tot < 0 ? ' badtxt' : '') + '">' + money(tot) + '</strong></div>';
@@ -114,7 +115,7 @@ function viewOverview(){
         h += '<div class="sumline fcline"><div><div class="note">Stand am Monatsende ca.</div><div class="note">' + (inR ? '+' + money0(inR) + ' Einnahmen · ' : '') + '−' + money0(outR) + ' Ausgaben' + (f.recSav ? ' · −' + money0(f.recSav) + ' Sparen' : '') + '</div></div><strong class="num' + (end < 0 ? ' badtxt' : '') + '">' + money0(end) + '</strong></div>'; }
     }
     h += '<div class="list">' + stats.map(({cd, st}) => { const sp = sums(list.filter(e => e.cardId === cd.id)).exp;
-      return '<button class="row" data-act="' + (st.known ? 'card-entries' : 'card-edit') + '" data-id="' + esc(cd.id) + '"><i class="cardglyph" style="--c:var(--c' + (cd.color % 20) + ')"></i><span class="row-main"><span class="row-title">' + esc(cd.name) + '</span><span class="row-sub">' + (cd.last4 ? '••' + esc(cd.last4) : esc(KIND[cd.kind] || '')) + (sp ? ' · ' + esc(monthLabel(k).split(' ')[0].slice(0, 3)) + ' ' + money0(-sp) : '') + '</span></span>' +
+      return '<button class="row' + (isPocket(cd) ? ' pocket-row' : '') + '" data-act="' + (st.known ? 'card-entries' : 'card-edit') + '" data-id="' + esc(cd.id) + '">' + (isPocket(cd) ? '<span class="curtag">' + esc(cardCur(cd)) + '</span>' : '<i class="cardglyph" style="--c:var(--c' + (cd.color % 20) + ')"></i>') + '<span class="row-main"><span class="row-title">' + esc(cd.name) + '</span><span class="row-sub">' + (cd.last4 ? '••' + esc(cd.last4) : esc(KIND[cd.kind] || '')) + (sp ? ' · ' + esc(monthLabel(k).split(' ')[0].slice(0, 3)) + ' ' + money0(-sp) : '') + '</span></span>' +
         (st.known ? '<span class="row-amt' + (st.bad ? ' badtxt' : '') + '">' + fmtCur(cd.kind === 'credit' && st.label === 'offen' ? -st.v : st.v, cardCur(cd)) + '<small>' + st.label + (cardCur(cd) !== 'EUR' && toEur(st.v, cardCur(cd)) != null ? ' · ≈ ' + money0(toEur(st.v, cardCur(cd))) : '') + '</small></span>' : '<span class="chip info">Stand eintragen</span>') + '</button>'; }).join('') + '</div>';
   }
   h += '</section>';
@@ -439,11 +440,22 @@ function viewBudgets(){
   return h + tripsSection() + '</div>';
 }
 
+/* Währungen eines Kontos als Liste in der Kachel: Zeile 1 = Hauptwährung, darunter die Unterkonten. Wechseln = Umbuchung mit zwei Beträgen */
+function pocketList(cd){
+  const ps = pocketsOf(cd.id).filter(c => !isInactive(c)); if (!ps.length && !['debit', 'account'].includes(cd.kind)) return '';
+  if (!ps.length) return '<div class="pockets"><button class="linkbtn" data-act="pocket-add" data-id="' + esc(cd.id) + '">+ Währung hinzufügen</button></div>';
+  const line = (p, main) => { const st = cardStatus(p), eur = st.known && !main ? toEur(st.raw, cardCur(p), today()) : null;
+    return '<div class="pocket"><button class="row" data-act="card-entries" data-id="' + esc(p.id) + '"><span class="curtag">' + esc(cardCur(p)) + '</span><span class="row-main"><span class="row-title">' + (main ? 'Hauptkonto' : esc(p.name)) + '</span>' + (eur != null && cardCur(p) !== 'EUR' ? '<span class="row-sub">≈ ' + money0(eur) + '</span>' : '') + '</span><span class="row-amt">' + (st.known ? fmtCur(st.raw, cardCur(p)) : '–') + '</span></button>' +
+      (main ? '' : '<button class="iconbtn fxswap" data-act="pocket-swap" data-id="' + esc(p.id) + '" aria-label="' + esc(cardCur(p)) + ' in ' + esc(cardCur(cd)) + ' wechseln" title="Wechseln">⇄</button>') + '</div>'; };
+  return '<div class="pockets"><div class="note">Währungen</div>' + line(cd, true) + ps.map(p => line(p, false)).join('') +
+    '<div class="btnrow"><button class="btn small" data-act="pocket-swap" data-id="' + esc(cd.id) + '">⇄ Wechseln</button><button class="linkbtn" data-act="pocket-add" data-id="' + esc(cd.id) + '">+ Währung</button></div></div>';
+}
 function viewCards(){
   const k = S.month, list = entriesIn(k);
   let h = '<div class="monthbar"><h1>Karten</h1><button class="btn small" data-act="card-add">' + ICON.plus + 'Karte</button></div><div style="display:flex;flex-direction:column;gap:12px">';
   if (!S.profile.cards.length) return h + '<div class="list"><div class="empty">' + mikeEmpty('wave') + '<strong>Noch keine Karten</strong><span>Lege Debitkarte, Kreditkarten, Konto oder Bargeld an. Die letzten vier Ziffern helfen beim Zuordnen gescannter Belege.</span><button class="btn small primary" data-act="card-add">Erste Karte anlegen</button></div></div></div>';
   for (const cd of activeCards()) {
+    if (isPocket(cd)) continue;
     const mine = list.filter(e => e.cardId === cd.id || e.toCardId === cd.id), s = sums(mine.filter(e => e.cardId === cd.id));
     const paidIn = cd.kind === 'credit' ? mine.filter(e => e.type === 'transfer' && e.toCardId === cd.id).reduce((a, e) => a + e.amount, 0) : 0;
     const facts = ['<div><span>Ausgaben ' + esc(monthLabel(k).split(' ')[0]) + '</span><strong>' + money(s.exp) + '</strong></div>', '<div><span>Buchungen</span><strong>' + mine.length + '</strong></div>'];
@@ -454,7 +466,7 @@ function viewCards(){
       facts.push('<div><span>Nächste Abrechnung</span><strong>' + esc(DAYL.format(parseISO(p.to))) + '</strong></div>');
     }
     const st = cardStatus(cd);
-    h += '<article class="cardtile"><div class="cardtile-head"><i class="cardglyph" style="--c:var(--c' + (cd.color % 20) + ')"></i><div class="row-main"><span class="row-title">' + esc(cd.name) + (cd.example ? ' <span class="chip info">Beispiel</span>' : '') + '</span><span class="row-sub">' + esc(KIND[cd.kind] || '') + (cd.last4 ? ' · •••• ' + esc(cd.last4) : '') + '</span></div>' + (st.known ? '<div style="text-align:right;margin-left:auto"><div class="note">' + st.label + '</div><strong class="num' + (st.bad ? ' badtxt' : '') + '" style="font-size:22px;font-family:var(--f-display)">' + fmtCur(st.v, cardCur(cd)) + '</strong></div>' : '<button class="linkbtn" style="margin-left:auto;white-space:nowrap;font-size:13.5px" data-act="card-edit" data-id="' + esc(cd.id) + '">Stand eintragen</button>') + '</div><div class="facts">' + facts.join('') + '</div><div class="btnrow"><button class="btn small" data-act="card-entries" data-id="' + esc(cd.id) + '">Einträge</button>' + (st.known ? '<button class="btn small" data-act="card-rec" data-id="' + esc(cd.id) + '">Abgleichen</button>' : '') + '<button class="btn small" data-act="card-edit" data-id="' + esc(cd.id) + '">Bearbeiten</button></div>' + (cd.reconciled ? '<p class="note" style="margin:-4px 0 0">Abgeglichen am ' + esc(DAYL.format(parseISO(cd.reconciled))) + '</p>' : '') + '</article>';
+    h += '<article class="cardtile"><div class="cardtile-head"><i class="cardglyph" style="--c:var(--c' + (cd.color % 20) + ')"></i><div class="row-main"><span class="row-title">' + esc(cd.name) + (cd.example ? ' <span class="chip info">Beispiel</span>' : '') + '</span><span class="row-sub">' + esc(KIND[cd.kind] || '') + (cd.last4 ? ' · •••• ' + esc(cd.last4) : '') + '</span></div>' + (st.known ? '<div style="text-align:right;margin-left:auto"><div class="note">' + st.label + '</div><strong class="num' + (st.bad ? ' badtxt' : '') + '" style="font-size:22px;font-family:var(--f-display)">' + fmtCur(st.v, cardCur(cd)) + '</strong></div>' : '<button class="linkbtn" style="margin-left:auto;white-space:nowrap;font-size:13.5px" data-act="card-edit" data-id="' + esc(cd.id) + '">Stand eintragen</button>') + '</div><div class="facts">' + facts.join('') + '</div><div class="btnrow"><button class="btn small" data-act="card-entries" data-id="' + esc(cd.id) + '">Einträge</button>' + (st.known ? '<button class="btn small" data-act="card-rec" data-id="' + esc(cd.id) + '">Abgleichen</button>' : '') + '<button class="btn small" data-act="card-edit" data-id="' + esc(cd.id) + '">Bearbeiten</button></div>' + (cd.reconciled ? '<p class="note" style="margin:-4px 0 0">Abgeglichen am ' + esc(DAYL.format(parseISO(cd.reconciled))) + '</p>' : '') + pocketList(cd) + '</article>';
   }
   h += inactiveLine();
   return h + '</div>';

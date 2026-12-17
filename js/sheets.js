@@ -516,12 +516,38 @@ function openPlanIncome(){
 }
 
 /* cards */
+/* Währung als Unterkonto anlegen (z. B. CHF unter Yuh): gleiche Karten-/IBAN-Endung, eigener Stand */
+function openPocketAdd(pid){
+  const par = cardById(pid); if (!par) return;
+  const have = new Set([cardCur(par)].concat(pocketsOf(pid).map(cardCur))), free = CURS.filter(c => !have.has(c));
+  if (!free.length) { toast('Alle Währungen sind schon angelegt.'); return; }
+  openSheet('Währung zu ' + par.name,
+    '<form id="pkForm" style="display:flex;flex-direction:column;gap:14px" novalidate><div class="seg" role="radiogroup" aria-label="Währung">' + free.map((c, i) => '<input type="radio" name="pkc" id="pk-' + c + '" value="' + c + '"' + (i ? '' : ' checked') + '><label for="pk-' + c + '">' + c + '</label>').join('') + '</div>' +
+    '<label class="field"><span id="pk-sl">Stand jetzt</span><span class="amount-wrap"><b id="pk-sym">' + curSym(free[0]) + '</b><input class="input amount" id="pk-start" inputmode="decimal" placeholder="0,00"></span></label>' +
+    '<label class="field"><span id="pk-rl">Kurs</span><input class="input" id="pk-rate" inputmode="decimal" placeholder="optional, z. B. 1,07"></label>' +
+    '<p class="note" style="margin:0">Gleiche Karten- und IBAN-Endung wie ' + esc(par.name) + '. Ein Wechsel in der Bank-App ist eine Umbuchung zwischen den Währungen, Mike lernt daraus den Kurs.</p>' +
+    '<p class="note" id="pk-err" role="alert" hidden></p><button class="btn primary" type="submit">Anlegen</button></form>',
+    root => {
+      const cur = () => (root.querySelector('input[name="pkc"]:checked') || {}).value;
+      const sync = () => { const c = cur(), r = rateAt(c, today()); $('#pk-sym', root).textContent = curSym(c); $('#pk-rl', root).textContent = 'Kurs: 1 ' + c + ' = … €'; $('#pk-rate', root).placeholder = r ? String(r).replace('.', ',') + ' (aus Belegen)' : 'optional, z. B. 1,07'; };
+      root.querySelectorAll('input[name="pkc"]').forEach(r => r.addEventListener('change', sync)); sync();
+      $('#pkForm', root).addEventListener('submit', async ev => {
+        ev.preventDefault(); const c = cur(), err = $('#pk-err', root), sv = $('#pk-start', root).value.trim(), start = sv ? toCents(sv) : 0, rv = $('#pk-rate', root).value.trim(), rate = rv ? parseFloat(rv.replace(',', '.')) : null;
+        if (sv && start == null) { err.hidden = false; err.textContent = 'Stand bitte als Zahl, z. B. 250,00.'; return; }
+        if (rv && !(rate > 0 && rate < 100)) { err.hidden = false; err.textContent = 'Kurs bitte als Zahl, z. B. 1,07.'; return; }
+        const p = clean(S.profile); if (rate) addRate(p, c, today(), rate, 'manuell');
+        p.cards.push({id:newId(), name:par.name + ' ' + c, kind:par.kind, color:par.color, last4:par.last4 || '', ibanLast4:par.ibanLast4 || '', currency:c, parentId:par.id, closingDay:null, startBalance:start, startDate:today(), startAt:new Date().toISOString()});
+        await saveProfile(p); closeSheet(); toast(c + ' unter ' + par.name + ' angelegt');
+      });
+    });
+}
 function openCard(id){
   const cd = id ? clean(cardById(id)) : {name:'', kind:'debit', color:S.profile.cards.length % 20, last4:'', closingDay:null, startBalance:null};
   const used = id ? allEntries().filter(e => e.cardId === id || e.toCardId === id).length : 0;
   const sw = Array.from({length:20}, (_, i) => '<input type="radio" name="ccol" id="cc-' + i + '" value="' + i + '"' + (cd.color === i ? ' checked' : '') + '><label for="cc-' + i + '" style="--c:var(--c' + i + ')" title="Farbe ' + (i + 1) + '"></label>').join('');
   openSheet(id ? 'Karte bearbeiten' : 'Neue Karte',
     '<form id="cForm" style="display:flex;flex-direction:column;gap:14px" novalidate>' +
+    (isPocket(cd) ? '<p class="note" style="margin:0">Währungs-Unterkonto von <b>' + esc(cardById(cd.parentId).name) + '</b> in ' + esc(cardCur(cd)) + '.</p>' : '') +
     '<label class="field"><span>Name</span><input class="input" id="c-name" value="' + esc(cd.name) + '" placeholder="z. B. Visa privat" autocomplete="off"></label>' +
     '<div class="formgrid"><label class="field"><span>Art</span><select class="input" id="c-kind">' + Object.entries(KIND).map(([k, v]) => '<option value="' + k + '"' + (cd.kind === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></label>' +
     '<label class="field"><span>Letzte 4 Ziffern</span><input class="input" id="c-last4" inputmode="numeric" maxlength="4" value="' + esc(cd.last4 || '') + '" placeholder="optional"></label>' +

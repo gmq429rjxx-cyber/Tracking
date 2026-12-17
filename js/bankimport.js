@@ -30,7 +30,7 @@ function sourceCard(p){
   const mk = p.bank + ':' + (p.cardLast4 || p.cardCode || '-') + ':' + (p.ibanLast4 || '-') + (p.cur && p.cur !== 'EUR' ? ':' + p.cur : '');
   const ok = id => id && cardById(id);
   if (ok(S.profile.bankMap[mk])) return {id:S.profile.bankMap[mk], mk};
-  if (p.cardLast4) { const c = S.profile.cards.find(c => c.last4 === p.cardLast4); if (c) return {id:c.id, mk}; }
+  if (p.cardLast4) { const cs = S.profile.cards.filter(c => c.last4 === p.cardLast4), c = cs.find(c => cardCur(c) === (p.cur || 'EUR')) || (!p.cur || p.cur === 'EUR' ? cs[0] : null); if (c) return {id:c.id, mk}; }
   if (p.ibanLast4) {
     const pc = p.cur || 'EUR', cs = S.profile.cards.filter(c => c.ibanLast4 && c.ibanLast4.toUpperCase() === p.ibanLast4 && (!p.cardLast4 || !c.last4));
     const c = cs.find(c => cardCur(c) === pc) || (pc === 'EUR' ? cs[0] : null);   // Yuh: gleiche IBAN, ein Konto je Währung

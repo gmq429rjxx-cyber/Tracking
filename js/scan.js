@@ -187,7 +187,8 @@ function runChecks(r, d, cardMatch, mergeTarget){
   else out.push(['ok', 'Gesamtbetrag erkannt: ' + money(Math.round(Math.abs(t) * 100)) + '.']);
   if (!validISO(r.date)) out.push(['warn', 'Datum nicht lesbar. Heutiges Datum eingesetzt.']);
   else { const dd = dayDiff(today(), r.date); if (dd < 0) out.push(['warn', 'Datum liegt in der Zukunft.']); else if (dd > 90) out.push(['info', 'Beleg ist älter als 90 Tage.']); }
-  if (r.currency && String(r.currency).toUpperCase() !== 'EUR' && r.currency !== '€') out.push(['warn', 'Währung ' + r.currency + '. Betrag bitte in Euro umrechnen.']);
+  if (r.currency && String(r.currency).toUpperCase() !== 'EUR' && r.currency !== '€') { const sib = cardMatch && curSibling(cardMatch.id, String(r.currency).toUpperCase());
+    out.push(sib ? ['ok', 'Währung ' + r.currency + ': gebucht auf ' + sib.name + ', in Euro umgerechnet mit deinem Kurs.'] : ['warn', 'Währung ' + r.currency + '. Kein ' + r.currency + '-Konto bei dieser Karte: Betrag bitte in Euro umrechnen oder unter Karten eine Währung hinzufügen.']); }
   const items = Array.isArray(r.items) ? r.items.filter(i => num(i && i.total) != null) : [];
   if (items.length && items.length < 40 && t != null) {
     const s = items.reduce((a, i) => a + num(i.total), 0), net = netRate(s, Math.abs(t), r.vat, items.length);
@@ -368,6 +369,9 @@ async function onReceiptFiles(files, pre){
   const cm = matchCard(r);
   const draft = {type, amount:total != null ? Math.round(Math.abs(total) * 100) : '', date:validISO(r.date) ? r.date : today(), catId:okCat ? r.categoryId : (type === 'income' ? 'einnahmen' : 'sonstiges'), cardId:cm.id, merchant:r.merchant ? shortMerchant(r.merchant) : '', merchantRaw:r.merchant ? String(r.merchant).slice(0, 80) : '', note:r.note ? String(r.note).slice(0, 80) : ''};
   draft.items = normItems(r.items);
+  /* Beleg in Fremdwährung: passendes Währungs-Konto der erkannten Karte nehmen (z. B. Yuh CHF) und den Originalbetrag behalten */
+  { const cur = String(r.currency || '').toUpperCase().replace('€', 'EUR'), sib = cur && cur !== 'EUR' && draft.amount !== '' ? curSibling(draft.cardId, cur) : null;
+    if (sib) { draft.cardId = sib.id; draft.fxFrom = {cur, amount:draft.amount}; const eur = toEur(draft.amount, cur, draft.date); if (eur != null) draft.amount = eur; } }
   if (draft.type === 'expense') pinItemCats(draft.items, draft.catId);
   if (r.receiptNo) draft.receiptNo = String(r.receiptNo).trim().slice(0, 40);
   const hash = await fileHash(files);

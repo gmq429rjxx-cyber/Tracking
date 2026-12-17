@@ -94,6 +94,9 @@ const ACTIONS = {
   'settings': t => openSettings(),
   'card-add': t => openCard(null),
   'card-edit': t => openCard(t.dataset.id),
+  'pocket-add': t => openPocketAdd(t.dataset.id),
+  /* Wechsel zwischen Währungen: vom Unterkonto ins Hauptkonto bzw. vom Hauptkonto ins erste Unterkonto */
+  'pocket-swap': t => { const c = cardById(t.dataset.id); if (!c) return; const to = isPocket(c) ? c.parentId : (pocketsOf(c.id)[0] || {}).id; if (to) openEntry(null, {type:'transfer', cardId:c.id, toCardId:to}); },
   'card-rec': t => openReconcile(t.dataset.id),
   'review': t => { try { localStorage.setItem('kb-review-seen', t.dataset.k); } catch (_) {} openReview(t.dataset.k); },
   'filters-reset': t => showEntries({fCat:'', fCard:'', fPers:'', fType:'', q:'', eDay:''}),

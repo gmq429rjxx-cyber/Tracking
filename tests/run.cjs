@@ -1097,6 +1097,27 @@ async function addEntry({amount, merchant, cat, card}){
     const t = (await page.innerText('#view')).replace(/\s+/g, ' ');
     ok(/CHF\s?452,90/.test(t) && /CHF\s?12,40/.test(t), 'Anzeige: ' + t.slice(0, 600));
   });
+  await test('Währungs-Unterkonto: CHF unter Yuh anlegen, in der Kachel und in der Übersicht, Kartenzahlung je Währung', async () => {
+    await fresh();
+    await page.evaluate(async () => { const pr = clean(S.profile); pr.cards = [{id:'y', name:'Yuh', kind:'debit', color:5, last4:'9999', ibanLast4:'2957', startBalance:50000, startDate:addDays(today(), -1)}]; await saveProfile(pr); render(); });
+    await go('karten');
+    await page.click('[data-act="pocket-add"]'); await page.waitForTimeout(300);
+    await page.fill('#pk-start', '120'); await page.fill('#pk-rate', '1,07'); await page.click('#pkForm button[type="submit"]'); await page.waitForTimeout(400);
+    const pk = await page.evaluate(() => { const c = S.profile.cards.find(x => x.parentId === 'y'); return c && {cur:c.currency, name:c.name, last4:c.last4, iban:c.ibanLast4, bal:cardBalance(c), rate:rateAt('CHF', today())}; });
+    ok(pk && pk.cur === 'CHF' && pk.name === 'Yuh CHF' && pk.last4 === '9999' && pk.iban === '2957' && pk.bal === 12000 && pk.rate === 1.07, 'Unterkonto: ' + JSON.stringify(pk));
+    const tiles = await page.$$eval('.cardtile', els => els.length);
+    ok(tiles === 1 && /CHF\s?120,00/.test(await page.innerText('.cardtile .pockets')), 'Kachel: ' + tiles);
+    await go('uebersicht');
+    ok(/CHF\s?120,00/.test(await page.innerText('.pocket-row')), 'Übersicht');
+    const sc = await page.evaluate(() => [sourceCard({bank:'yuh', cardLast4:'9999', cur:'CHF'}).id === S.profile.cards.find(x => x.parentId === 'y').id, sourceCard({bank:'yuh', cardLast4:'9999'}).id === 'y'].join());
+    ok(sc === 'true,true', 'Kartenzahlung je Währung: ' + sc);
+    await go('karten');
+    await page.click('.pocket [data-act="pocket-swap"]'); await page.waitForTimeout(300);
+    const sw = await page.evaluate(() => ({from:$('#f-card').value, to:$('#f-to').value, two:!$('#f-amount2-f').hidden, cur:$('#f-cur').textContent}));
+    ok(sw.to === 'y' && sw.from !== 'y' && sw.two && sw.cur === 'CHF', 'Wechseln: ' + JSON.stringify(sw));
+    await closeSheet();
+    ok(await page.evaluate(() => { const ch = S.profile.cards.find(x => x.parentId === 'y'); return curSibling('y', 'CHF').id === ch.id && curSibling(ch.id, 'EUR').id === 'y' && curSibling('y', 'USD') === null; }), 'curSibling');
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);
