@@ -442,7 +442,7 @@ function viewBudgets(){
 
 /* Währungen eines Kontos als Liste in der Kachel: Zeile 1 = Hauptwährung, darunter die Unterkonten. Wechseln = Umbuchung mit zwei Beträgen */
 function pocketList(cd){
-  const ps = pocketsOf(cd.id).filter(c => !isInactive(c)); if (!ps.length && !['debit', 'account'].includes(cd.kind)) return '';
+  const ps = pocketsOf(cd.id).filter(c => !isInactive(c)); if (!ps.length && cd.kind === 'credit') return '';   // Kreditkarte rechnet die Bank in Euro ab: dort kein Währungstopf
   if (!ps.length) return '<div class="pockets"><button class="linkbtn" data-act="pocket-add" data-id="' + esc(cd.id) + '">+ Währung hinzufügen</button></div>';
   const line = (p, main) => { const st = cardStatus(p), eur = st.known && !main ? toEur(st.raw, cardCur(p), today()) : null;
     return '<div class="pocket"><button class="row" data-act="card-entries" data-id="' + esc(p.id) + '"><span class="curtag">' + esc(cardCur(p)) + '</span><span class="row-main"><span class="row-title">' + (main ? 'Hauptkonto' : esc(p.name)) + '</span>' + (eur != null && cardCur(p) !== 'EUR' ? '<span class="row-sub">≈ ' + money0(eur) + '</span>' : '') + '</span><span class="row-amt">' + (st.known ? fmtCur(st.raw, cardCur(p)) : '–') + '</span></button>' +
