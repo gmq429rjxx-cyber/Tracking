@@ -534,3 +534,5 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 .pockets .pocket{display:flex;align-items:center;gap:6px}.pockets .pocket .row{flex:1;min-width:0;padding:8px 4px}
 .pockets .fxswap{width:34px;height:34px;font-size:16px;flex:none}
 .pockets .btnrow{align-items:center;justify-content:space-between}
+.amount-wrap b.long{font-size:18px;letter-spacing:.02em}
+.amount-wrap:has(b.long) .input.amount{padding-left:68px}

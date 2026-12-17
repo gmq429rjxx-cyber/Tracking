@@ -216,9 +216,9 @@ function mountEntryForm(root, draft, opts){
   let rateTouched = false;
   function fxSync(){
     const f = fxState(), box = $('#f-fx', root); if (!box) return;
-    $('#f-cur', root).textContent = curSym(f.A);
+    setSym($('#f-cur', root), f.A);
     box.hidden = !(f.two || f.needRate);
-    $('#f-amount2-f', root).hidden = !f.two; if (f.two) { $('#f-cur2', root).textContent = curSym(f.B); $('#f-amount2-l', root).textContent = 'Kommt an in ' + f.B; }
+    $('#f-amount2-f', root).hidden = !f.two; if (f.two) { setSym($('#f-cur2', root), f.B); $('#f-amount2-l', root).textContent = 'Kommt an in ' + f.B; }
     $('#f-rate-f', root).hidden = !f.needRate;
     if (f.needRate) { $('#f-rate-l', root).textContent = 'Kurs: 1 ' + f.A + ' = … €'; if (!rateTouched) $('#f-rate', root).value = f.known ? String(f.known).replace('.', ',') : ''; }
     const a = Math.abs(toCents(amountEl.value) || 0), b = Math.abs(toCents($('#f-amount2', root).value) || 0), r = parseRate($('#f-rate', root).value);
@@ -424,8 +424,8 @@ function openReconcile(id){
   const credit = cd.kind === 'credit', st = cardStatus(cd), appRaw = cardBalance(cd) || 0;
   const recent = allEntries().filter(e => e.cardId === id || e.toCardId === id).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 8);
   openSheet('Abgleich: ' + cd.name,
-    '<div class="facts"><div><span>Laut App ' + (credit ? 'offen' : 'Stand') + '</span><strong>' + money(st.v) + '</strong></div><div><span>Zuletzt abgeglichen</span><strong>' + (cd.reconciled ? esc(DAYL.format(parseISO(cd.reconciled))) : '–') + '</strong></div></div>' +
-    '<label class="field"><span>' + (credit ? 'Offen laut Bank-App' : 'Stand laut Bank-App') + '</span><span class="amount-wrap"><b>' + curSym(cardCur(cd)) + '</b><input class="input amount" id="rc-v" inputmode="decimal" placeholder="0,00"></span></label>' +
+    '<div class="facts"><div><span>Laut App ' + (credit ? 'offen' : 'Stand') + '</span><strong>' + fmtCur(st.v, cardCur(cd)) + '</strong></div><div><span>Zuletzt abgeglichen</span><strong>' + (cd.reconciled ? esc(DAYL.format(parseISO(cd.reconciled))) : '–') + '</strong></div></div>' +
+    '<label class="field"><span>' + (credit ? 'Offen laut Bank-App' : 'Stand laut Bank-App') + '</span><span class="amount-wrap">' + symTag(cardCur(cd)) + '<input class="input amount" id="rc-v" inputmode="decimal" placeholder="0,00"></span></label>' +
     '<div id="rc-diff"></div>' +
     (recent.length ? '<section class="block"><div class="block-head"><h2>Letzte Buchungen</h2></div><div class="list">' + recent.map(e => entryRow(e, true)).join('') + '</div></section>' : '') +
     '<div class="formfoot"><button class="btn primary" id="rc-ok" style="width:100%" disabled>Stand übernehmen</button></div>',
@@ -436,7 +436,7 @@ function openReconcile(id){
         const v = val(); ok.disabled = v == null; if (v == null) { box.innerHTML = ''; return; }
         const d = v - appRaw;
         box.innerHTML = d === 0 ? '<div class="impact ok"><span>Stimmt überein</span><b>✓ 0,00</b></div>'
-          : '<div class="impact warn"><span>' + (d < 0 ? 'Bank zeigt weniger – fehlen Ausgaben?' : 'Bank zeigt mehr – fehlen Einnahmen oder doppelt gebucht?') + '</span><b>' + money(Math.abs(d)) + '</b></div><p class="note" style="margin:6px 0 0">Am besten zuerst fehlende Bank-PDFs importieren. „Stand übernehmen“ setzt den Stand ab heute neu, ohne Buchungen zu ändern.</p>' + diffHint(id, d);
+          : '<div class="impact warn"><span>' + (d < 0 ? 'Bank zeigt weniger – fehlen Ausgaben?' : 'Bank zeigt mehr – fehlen Einnahmen oder doppelt gebucht?') + '</span><b>' + fmtCur(Math.abs(d), cardCur(cd)) + '</b></div><p class="note" style="margin:6px 0 0">Am besten zuerst fehlende Bank-PDFs importieren. „Stand übernehmen“ setzt den Stand ab heute neu, ohne Buchungen zu ändern.</p>' + diffHint(id, d);
         ok.textContent = d === 0 ? 'Als abgeglichen markieren' : 'Stand übernehmen';
       });
       ok.onclick = async () => {
@@ -523,13 +523,13 @@ function openPocketAdd(pid){
   if (!free.length) { toast('Alle Währungen sind schon angelegt.'); return; }
   openSheet('Währung zu ' + par.name,
     '<form id="pkForm" style="display:flex;flex-direction:column;gap:14px" novalidate><div class="seg" role="radiogroup" aria-label="Währung">' + free.map((c, i) => '<input type="radio" name="pkc" id="pk-' + c + '" value="' + c + '"' + (i ? '' : ' checked') + '><label for="pk-' + c + '">' + c + '</label>').join('') + '</div>' +
-    '<label class="field"><span id="pk-sl">Stand jetzt</span><span class="amount-wrap"><b id="pk-sym">' + curSym(free[0]) + '</b><input class="input amount" id="pk-start" inputmode="decimal" placeholder="0,00"></span></label>' +
+    '<label class="field"><span id="pk-sl">Stand jetzt</span><span class="amount-wrap">' + symTag(free[0], 'pk-sym') + '<input class="input amount" id="pk-start" inputmode="decimal" placeholder="0,00"></span></label>' +
     '<label class="field"><span id="pk-rl">Kurs</span><input class="input" id="pk-rate" inputmode="decimal" placeholder="optional, z. B. 1,07"></label>' +
     '<p class="note" style="margin:0">Gleiche Karten- und IBAN-Endung wie ' + esc(par.name) + '. Ein Wechsel in der Bank-App ist eine Umbuchung zwischen den Währungen, Mike lernt daraus den Kurs.</p>' +
     '<p class="note" id="pk-err" role="alert" hidden></p><button class="btn primary" type="submit">Anlegen</button></form>',
     root => {
       const cur = () => (root.querySelector('input[name="pkc"]:checked') || {}).value;
-      const sync = () => { const c = cur(), r = rateAt(c, today()); $('#pk-sym', root).textContent = curSym(c); $('#pk-rl', root).textContent = 'Kurs: 1 ' + c + ' = … €'; $('#pk-rate', root).placeholder = r ? String(r).replace('.', ',') + ' (aus Belegen)' : 'optional, z. B. 1,07'; };
+      const sync = () => { const c = cur(), r = rateAt(c, today()); setSym($('#pk-sym', root), c); $('#pk-rl', root).textContent = 'Kurs: 1 ' + c + ' = … €'; $('#pk-rate', root).placeholder = r ? String(r).replace('.', ',') + ' (aus Belegen)' : 'optional, z. B. 1,07'; };
       root.querySelectorAll('input[name="pkc"]').forEach(r => r.addEventListener('change', sync)); sync();
       $('#pkForm', root).addEventListener('submit', async ev => {
         ev.preventDefault(); const c = cur(), err = $('#pk-err', root), sv = $('#pk-start', root).value.trim(), start = sv ? toCents(sv) : 0, rv = $('#pk-rate', root).value.trim(), rate = rv ? parseFloat(rv.replace(',', '.')) : null;
@@ -563,7 +563,7 @@ function openCard(id){
     '<p class="note" id="c-err" role="alert" hidden></p><div class="btnrow"><button class="btn primary" type="submit" style="flex:1">Speichern</button>' + (id ? '<button class="btn danger" type="button" id="c-del">Löschen</button>' : '') + '</div><div id="c-confirm"></div></form>',
     root => {
       const sync = () => { const k = $('#c-kind', root).value, cur = $('#c-cur', root).value; $('#c-closing-f', root).hidden = k !== 'credit'; $('#c-start-l', root).textContent = (k === 'credit' ? 'Offener Betrag' : 'Kontostand') + (cur !== 'EUR' ? ' in ' + cur : '');
-        const rf = $('#c-rate-f', root); rf.hidden = cur === 'EUR'; if (cur !== 'EUR') { const r = rateAt(cur, today()); $('#c-rate-l', root).textContent = '1 ' + cur + ' = … € (Kurs)'; $('#c-rate', root).placeholder = r ? String(r).replace('.', ',') + ' (aus Belegen)' : 'z. B. 1,07'; } };
+        const rf = $('#c-rate-f', root); rf.hidden = cur === 'EUR'; if (cur !== 'EUR') { const r = rateAt(cur, today()); $('#c-rate-l', root).textContent = '1 ' + cur + ' = … € (Kurs)'; $('#c-rate', root).placeholder = r ? String(r).replace('.', ',') : 'z. B. 1,07'; } };
       $('#c-kind', root).addEventListener('change', sync); $('#c-cur', root).addEventListener('change', sync); sync();
       $('#cForm', root).addEventListener('submit', ev => {
         ev.preventDefault();

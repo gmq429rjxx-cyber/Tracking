@@ -1,6 +1,6 @@
 // Kassabuch – Hilfsfunktionen, Datenmodell, Speicher (IndexedDB), Beispieldaten
 'use strict';
-const APP_VERSION = '2026.12.17-5';
+const APP_VERSION = '2026.12.17-6';
 
 /* ---------- helpers ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -259,6 +259,9 @@ const CURS = ['EUR', 'CHF', 'USD'];
 const cardCur = c => (c && c.currency) || 'EUR';
 const curFmts = {};
 function fmtCur(c, cur){ if (!cur || cur === 'EUR') return money(c); const f = curFmts[cur] || (curFmts[cur] = new Intl.NumberFormat('de-AT', {style:'currency', currency:cur})); return f.format((c || 0) / 100); }
+/* Währungszeichen ins Betragsfeld; „CHF“ braucht mehr Platz als „€“ */
+function setSym(el, cur){ if (!el) return; const s = curSym(cur); el.textContent = s; el.classList.toggle('long', s.length > 1); }
+const symTag = (cur, id) => '<b' + (id ? ' id="' + id + '"' : '') + (curSym(cur).length > 1 ? ' class="long"' : '') + '>' + curSym(cur) + '</b>';
 const curSym = cur => !cur || cur === 'EUR' ? '€' : cur === 'USD' ? '$' : cur;
 /* Kurs = Euro für 1 Einheit der Fremdwährung. Gelernt aus Umbuchungen und Belegen (beide Beträge bekannt), sonst von Hand */
 function rateAt(cur, date){
