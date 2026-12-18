@@ -547,7 +547,7 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
   --scrim:rgba(0,0,0,.6); --viewer:#000; --shadow:none; --r-lg:12px; --r-md:10px; --r-sm:6px;
   --f-display:"B612",-apple-system,system-ui,sans-serif; --f-body:"B612",-apple-system,system-ui,sans-serif; color-scheme:dark}
 [data-design="cockpit"] body{background:var(--bg);font-size:14.5px}
-[data-design="cockpit"] .list,[data-design="cockpit"] .panel,[data-design="cockpit"] .cal,[data-design="cockpit"] .stat,[data-design="cockpit"] .mike-card,[data-design="cockpit"] .hero.flat .kv.split{border:1px solid var(--line)!important;box-shadow:none}
+[data-design="cockpit"] .list,[data-design="cockpit"] .panel,[data-design="cockpit"] .cal,[data-design="cockpit"] .stat,[data-design="cockpit"] .mike-card{border:1px solid var(--line)!important;box-shadow:none}
 [data-design="cockpit"] .iconbtn{border:1px solid var(--line);box-shadow:none}
 [data-design="cockpit"] .num,[data-design="cockpit"] .amt,[data-design="cockpit"] .big,[data-design="cockpit"] .row-amt{font-variant-numeric:tabular-nums}
 [data-design="cockpit"] .big,[data-design="cockpit"] .monthbar h1,[data-design="cockpit"] .sheet-head h2,[data-design="cockpit"] .brand{letter-spacing:0}
@@ -604,3 +604,8 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 .gl-day i{position:absolute;left:50%;bottom:4px;width:10px;height:2px;margin-left:-5px;border-radius:1px;background:currentColor}
 .gl-note{margin:0;display:block}
 .gl-note .mike.tiny{margin-right:2px}
+/* Übersicht: Monatszahlen und Budgetzeile in einer Karte */
+.sumcard{background:var(--surface);border-radius:20px;box-shadow:var(--shadow);border:1px solid var(--card-border);overflow:hidden}
+.hero.flat .sumcard .kv.split{background:none;box-shadow:none;border:0;border-radius:0}
+.hero.center .sumcard .hero-foot{margin:0;padding:10px 14px 12px;border-top:1px solid var(--line)}
+[data-design="cockpit"] .sumcard{border:1px solid var(--line);box-shadow:none}

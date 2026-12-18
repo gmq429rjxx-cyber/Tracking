@@ -372,7 +372,7 @@ async function addEntry({amount, merchant, cat, card}){
     const row = (await page.innerText('#eList [data-id="s1"].row')).replace(/\s+/g, ' ');
     ok(/30,00/.test(row) && /von € ?100,00/.test(row), 'Anteil in der Zeile: ' + row);
     ok(/35,00/.test(await page.innerText('#eSum')), 'Summe mit Anteil: ' + await page.innerText('#eSum'));
-    await go('uebersicht'); const ov = (await page.innerText('#view .brow[data-cat="kinder"]')).replace(/\s+/g, ' '); ok(/35/.test(ov), 'Budget Kinder in der Übersicht: ' + ov);
+    await go('budgets'); const ov = (await page.innerText('#view .brow[data-cat="kinder"]')).replace(/\s+/g, ' '); ok(/35/.test(ov), 'Budget Kinder: ' + ov);
   });
   await test('Aufteilung im Eintrag: Teil anlegen, Rest bleibt, zu viel wird abgelehnt, aufheben', async () => {
     await fresh();
@@ -578,7 +578,7 @@ async function addEntry({amount, merchant, cat, card}){
     ok(r.by.shopping === 3500 && r.s.exp === 3500 && r.s.inc === 90000 && r.ref && !r.sal, JSON.stringify(r.by) + ' ' + JSON.stringify(r.s));
     ok(/>Erstattung Shopping</.test(r.opt), 'Auswahl ohne „Erstattung …“');
     await go('eintraege'); ok(/Erstattung Shopping/.test(await page.innerText('#eList [data-id="r2"].row')), 'Liste zeigt die Erstattung nicht');
-    await go('uebersicht'); const ov = (await page.innerText('#view .brow[data-cat="shopping"]')).replace(/\s+/g, ' '); ok(/35/.test(ov), 'Budget Shopping: ' + ov);
+    await go('budgets'); const ov = (await page.innerText('#view .brow[data-cat="shopping"]')).replace(/\s+/g, ' '); ok(/35/.test(ov), 'Budget Shopping: ' + ov);
   });
   await test('Bank-Import: Trade-Republic-Zinsabrechnung wird Einnahme nach Steuern, Brutto und KESt in der Notiz', async () => {
     await fresh();
@@ -1095,7 +1095,8 @@ async function addEntry({amount, merchant, cat, card}){
     ok(r2.amt === 1332 && r2.fx.cur === 'CHF' && r2.fx.amount === 1240 && r2.y === 45290, 'Ausgabe: ' + JSON.stringify(r2));
     await go('uebersicht');
     const t = (await page.innerText('#view')).replace(/\s+/g, ' ');
-    ok(/CHF\s?452,90/.test(t) && /CHF\s?12,40/.test(t), 'Anzeige: ' + t.slice(0, 600));
+    ok(/CHF\s?452,90/.test(t), 'Anzeige: ' + t.slice(0, 600));
+    await go('eintraege'); ok(/CHF\s?12,40/.test(await page.innerText('#view')), 'Liste ohne CHF');
   });
   await test('Währungs-Unterkonto: CHF unter Yuh anlegen, in der Kachel und in der Übersicht, Kartenzahlung je Währung', async () => {
     await fresh();
@@ -1143,6 +1144,7 @@ async function addEntry({amount, merchant, cat, card}){
     const g = (await page.innerText('.glance')).replace(/\s+/g, ' ');
     ok(/Monat auf einen Blick/.test(g) && /Tag über dem Tagesbudget von €\s?10/.test(g) && /, der 1\.\s?mit €\s?50/.test(g), 'Text: ' + g);
     ok(await page.evaluate(d => document.querySelector('.gl-day[data-day="' + d + '"]').classList.contains('lv-bad'), d1), 'Tag 1 nicht rot');
+    ok(await page.evaluate(() => !document.querySelector('#view [data-act="inbox"]') && !/Diese Woche|Letzte Einträge|Budgets im Blick/.test(document.querySelector('#view').innerText) && !!document.querySelector('#view [data-act="scan"], #view [data-act="scan-info"]') && !!document.querySelector('#view [data-act="bank"]')), 'Übersicht nicht aufgeräumt');
     await page.click('.gl-day[data-day="' + d1 + '"]'); await page.waitForTimeout(500);
     ok(await page.evaluate(d => S.tab === 'eintraege' && S.eMode === 'cal' && S.eDay === d, d1), 'Kalender nicht geöffnet');
   });

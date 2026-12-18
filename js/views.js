@@ -108,7 +108,7 @@ function viewOverview(){
   h += '<section class="hero flat center"><div class="hero-top">' + (dayH || '<div><div class="eyebrow">Ausgaben</div><div class="big">' + money(s.exp) + '</div></div>') + '</div>';
   if (tb && isCK() && dayH) h += ckBand(bsAll, tb, ckFc);
   else if (tb) { const st = budgetState(bsAll, tb, pace) || 'ok'; h += '<div class="hero-bar" role="img" aria-label="' + Math.round(bsAll / tb * 100) + ' Prozent des Budgets verbraucht"><span class="bar ' + st + '"><i style="width:' + Math.min(100, bsAll / tb * 100).toFixed(1) + '%"></i>' + (isCur && pace > 0 && pace < 1 ? '<em style="left:' + (pace * 100).toFixed(1) + '%"></em>' : '') + '</span><b>' + Math.round(bsAll / tb * 100) + ' %</b></div>'; }
-  h += '<div class="kv split">' + (dayH ? '<div><span>Ausgaben</span><strong>' + money(s.exp) + '</strong></div>' : '') + '<div><span>Einnahmen</span><strong class="pos">' + money(s.inc) + '</strong></div>' + (hasSav ? '<div><span>Gespart</span><strong class="' + (s.sav ? 'savtxt' : '') + '">' + money(s.sav) + '</strong></div>' : '') + (!dayH || !hasSav ? '<div><span>Saldo</span><strong class="' + (s.bal < 0 ? 'badtxt' : '') + '">' + money(s.bal) + '</strong></div>' : '') + (!dayH && !hasSav ? '<div><span>Ø pro Tag</span><strong>' + money(Math.round(s.exp / Math.max(1, daysGone))) + '</strong></div>' : '') + '</div>';
+  h += '<div class="sumcard"><div class="kv split">' + (dayH ? '<div><span>Ausgaben</span><strong>' + money(s.exp) + '</strong></div>' : '') + '<div><span>Einnahmen</span><strong class="pos">' + money(s.inc) + '</strong></div>' + (hasSav ? '<div><span>Gespart</span><strong class="' + (s.sav ? 'savtxt' : '') + '">' + money(s.sav) + '</strong></div>' : '') + (!dayH || !hasSav ? '<div><span>Saldo</span><strong class="' + (s.bal < 0 ? 'badtxt' : '') + '">' + money(s.bal) + '</strong></div>' : '') + (!dayH && !hasSav ? '<div><span>Ø pro Tag</span><strong>' + money(Math.round(s.exp / Math.max(1, daysGone))) + '</strong></div>' : '') + '</div>';
   if (tb) {
     /* Kurz: Ausgaben in Kategorien mit Monatsbudget gegen das Monatsbudget; was nicht mitzählt (Jahresbudget, ohne Budget), steht in Klammern */
     const left = tb - bsAll, out = [];
@@ -118,14 +118,13 @@ function viewOverview(){
     if (isCur) parts.push((dim(k) - daysGone) + ' Tage übrig');
     h += '<p class="note hero-foot">' + parts.join(' · ') + '</p>';
   }
-  h += '</section>';
+  h += '</div></section>';
   h += mikeCard();
   if (allEntries().some(e => e.example)) h += '<div class="exbar"><span>Beispieldaten sind aktiv.</span><button class="btn small" data-act="examples-remove">Entfernen</button></div>';
-  h += '<div class="actions">' + (S.canScan ? '<button class="btn primary" data-act="scan">' + ICON.camera + 'Beleg</button>' : '<button class="btn" data-act="scan-info">' + ICON.camera + 'Beleg</button>') + '<button class="btn" data-act="bank">' + ICON.bank + 'Bank</button><button class="btn" data-act="inbox">' + ICON.wallet + 'Apple Pay</button></div>';
+  h += '<div class="actions">' + (S.canScan ? '<button class="btn primary" data-act="scan">' + ICON.camera + 'Beleg</button>' : '<button class="btn" data-act="scan-info">' + ICON.camera + 'Beleg</button>') + '<button class="btn" data-act="bank">' + ICON.bank + 'Bank</button></div>';
 
   if (isCur) h += forecastCard();
   h += monthGlance(k, list);
-  if (isCur) h += weekCard();
   if (isCur && daysGone <= 7 && entriesIn(addMonths(k, -1)).length && reviewSeen() !== addMonths(k, -1)) h += '<div class="list"><button class="row" data-act="review" data-k="' + esc(addMonths(k, -1)) + '"><span class="row-main"><span class="row-title">Rückblick ' + esc(monthLabel(addMonths(k, -1)).split(' ')[0]) + '</span><span class="row-sub">Plan und Ist, über Budget, wo das Geld hinging</span></span><span class="chev">' + ICON.right + '</span></button></div>';
   // Konten: aktueller Stand zuerst sichtbar
   h += '<section class="block"><div class="block-head"><h2>Konten</h2><button class="linkbtn" data-act="tab" data-tab="karten">Verwalten</button></div>';
@@ -155,15 +154,8 @@ function viewOverview(){
   // budgets needing attention
   const spent = spentByCat(forBudget(list));
   const rows = cats().filter(c => c.kind === 'expense' && !c.saving && pl().budgets[c.id]).map(c => ({c, spent:spent[c.id] || 0, budget:pl().budgets[c.id]})).map(r => Object.assign(r, {st:catState(r.c, r.spent, r.budget, pace), ratio:r.spent / r.budget})).sort((a, b) => b.ratio - a.ratio);
-  h += '<section class="block"><div class="block-head"><h2>Budgets</h2><button class="linkbtn" data-act="tab" data-tab="budgets">Alle</button></div>';
-  if (!rows.length) h += '<div class="list"><div class="empty">' + mikeEmpty('thinking') + '<strong>Noch keine Budgets</strong><span>Lege pro Kategorie ein Monatslimit fest. Dann siehst du hier, wo du drüber bist.</span><button class="btn small" data-act="tab" data-tab="budgets">Budgets festlegen</button></div></div>';
-  else {
-    const attn = rows.filter(r => r.st === 'warn' || r.st === 'bad');
-    const show = (attn.length ? attn : rows.filter(r => !isFixedCat(r.c)).sort((a, b) => b.ratio - a.ratio)).slice(0, 4);
-    h += '<div class="list">' + show.map(r => budgetRow(r, 'cat-entries')).join('') + '</div>';
-    if (!attn.length) h += '<p class="note" style="margin:0">Alle ' + rows.length + ' Budgets sind im Rahmen.</p>';
-  }
-  h += '</section>';
+  { const attn = rows.filter(r => r.st === 'warn' || r.st === 'bad').slice(0, 3);
+    if (attn.length) h += '<section class="block"><div class="block-head"><h2>Budgets im Blick</h2><button class="linkbtn" data-act="tab" data-tab="budgets">Alle</button></div><div class="list">' + attn.map(r => budgetRow(r, 'cat-entries')).join('') + '</div></section>'; }
 
   // fixed costs
   {
@@ -180,11 +172,6 @@ function viewOverview(){
     h += '</section>';
   }
 
-  // recent
-  const recent = list.slice().sort(byDateDesc).slice(0, 3), coll = collapsed('recent');
-  h += '<section class="block"><div class="block-head"><button class="secttl" data-act="toggle-sec" data-sec="recent" aria-expanded="' + !coll + '"><h2>Letzte Einträge</h2>' + ICON.down + '</button><button class="linkbtn" data-act="tab" data-tab="eintraege">Alle</button></div>';
-  if (!coll) h += recent.length ? '<div class="list">' + recent.map(e => entryRow(e, true)).join('') + '</div>' : emptyEntries();
-  h += '</section>';
   if (S.ready && !S.entries.size) h += '<section class="panel"><h3>Erst einmal ausprobieren?</h3><p class="note" style="margin:0">Lade Beispieldaten aus drei Monaten. Sie sind markiert und lassen sich in den Einstellungen mit einem Tipp wieder entfernen.</p><div class="btnrow"><button class="btn small" data-act="examples-load">Beispieldaten laden</button></div></section>';
   h += '</div>';
   return h;
