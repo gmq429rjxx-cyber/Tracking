@@ -123,7 +123,9 @@ function viewOverview(){
   if (allEntries().some(e => e.example)) h += '<div class="exbar"><span>Beispieldaten sind aktiv.</span><button class="btn small" data-act="examples-remove">Entfernen</button></div>';
   h += '<div class="actions">' + (S.canScan ? '<button class="btn primary" data-act="scan">' + ICON.camera + 'Beleg</button>' : '<button class="btn" data-act="scan-info">' + ICON.camera + 'Beleg</button>') + '<button class="btn" data-act="bank">' + ICON.bank + 'Bank</button><button class="btn" data-act="inbox">' + ICON.wallet + 'Apple Pay</button></div>';
 
-  if (isCur) h += forecastCard() + weekCard();
+  if (isCur) h += forecastCard();
+  h += monthGlance(k, list);
+  if (isCur) h += weekCard();
   if (isCur && daysGone <= 7 && entriesIn(addMonths(k, -1)).length && reviewSeen() !== addMonths(k, -1)) h += '<div class="list"><button class="row" data-act="review" data-k="' + esc(addMonths(k, -1)) + '"><span class="row-main"><span class="row-title">Rückblick ' + esc(monthLabel(addMonths(k, -1)).split(' ')[0]) + '</span><span class="row-sub">Plan und Ist, über Budget, wo das Geld hinging</span></span><span class="chev">' + ICON.right + '</span></button></div>';
   // Konten: aktueller Stand zuerst sichtbar
   h += '<section class="block"><div class="block-head"><h2>Konten</h2><button class="linkbtn" data-act="tab" data-tab="karten">Verwalten</button></div>';
@@ -261,13 +263,37 @@ function plannedHTML(day, rs){
       return '<button class="row" data-act="rec-edit" data-id="' + esc(r.id) + '">' + badge(c) + '<span class="row-main"><span class="row-title">' + esc(ruleTitle(r)) + '</span><span class="row-sub">' + esc(ruleSub(r)) + '</span></span><span class="row-amt' + (r.type === 'income' ? ' pos' : '') + '">' + (r.type === 'income' ? '+ ' : tr ? '' : '− ') + money(r.amount) + '</span></button>'; }).join('') +
     '</div><p class="note" style="margin:6px 2px 0">Wird am Fälligkeitstag automatisch gebucht.</p></section>';
 }
-function calendarHTML(list){
-  const k = S.month, n = dim(k), first = (parseISO(k + '-01').getDay() + 6) % 7, t = today();
-  /* Farbe = variable Ausgaben des Tages im Vergleich zum Tagesbudget; Daueraufträge zählen nicht, sonst wäre jeder Kredit-Tag rot */
+/* Farbe = variable Ausgaben des Tages im Vergleich zum Tagesbudget; Daueraufträge zählen nicht, sonst wäre jeder Kredit-Tag rot */
+function dayLevels(k, list){
   const spent = {}, vari = {};
   for (const e of list) if (e.type === 'expense') { spent[e.date] = (spent[e.date] || 0) + e.amount; if (!e.recurringId && !isSaving(e.catId)) vari[e.date] = (vari[e.date] || 0) + e.amount; }
-  const tb = totalBudget(), daily = tb ? tb / n : null;
+  const tb = totalBudget(k), daily = tb ? tb / dim(k) : null;
   const level = d => { const v = vari[d] || 0; if (!spent[d]) return ''; if (!v) return 'lv-fix'; if (!daily) return 'lv-ok'; return v <= daily ? 'lv-ok' : v <= daily * 2 ? 'lv-warn' : 'lv-bad'; };
+  return {spent, vari, daily, level};
+}
+/* Monat auf einen Blick (Übersicht): kleine Felder in Ampelfarben, Antippen öffnet den Tag im Kalender */
+function monthGlance(k, list){
+  if (!list.some(e => e.type === 'expense')) return '';
+  const n = dim(k), first = (parseISO(k + '-01').getDay() + 6) % 7, t = today(), {vari, daily, level} = dayLevels(k, list);
+  const f = [S.fCard, S.fCat]; S.fCard = S.fCat = ''; const plan = plannedIn(k); [S.fCard, S.fCat] = f;
+  let h = '<section class="panel glance"><div class="block-head"><h3>Monat auf einen Blick</h3><button class="linkbtn" data-act="mike-cal" data-day="' + (t.startsWith(k) ? t : k + '-01') + '">Kalender</button></div>' +
+    '<div class="gl-grid" role="group" aria-label="Tage im Monat">' + ['Mo','Di','Mi','Do','Fr','Sa','So'].map(x => '<span class="gl-wd">' + x + '</span>').join('');
+  for (let i = 0; i < first; i++) h += '<span></span>';
+  for (let d = 1; d <= n; d++) {
+    const iso = k + '-' + pad(d), lv = level(iso), pl = (plan[iso] || []).some(r => r.type === 'expense');
+    h += '<button type="button" class="gl-day' + (lv ? ' ' + lv : '') + (iso === t ? ' today' : '') + (iso > t ? ' fut' : '') + '" data-act="mike-cal" data-day="' + iso + '" aria-label="' + esc(DAYL.format(parseISO(iso))) + (vari[iso] ? ', ' + esc(money(vari[iso])) : '') + (pl ? ', Abbuchung geplant' : '') + '">' + d + (pl ? '<i></i>' : '') + '</button>';
+  }
+  h += '</div>';
+  if (daily) {
+    const over = Object.keys(vari).filter(d => vari[d] > daily).sort((a, b) => vari[b] - vari[a]);
+    h += '<p class="note gl-note">' + (over.length ? mikeSVG('thinking', 'tiny') + ' ' + (over.length === 1 ? 'Ein Tag' : over.length + ' Tage') + ' über dem Tagesbudget von ' + money0(daily) + '. Der teuerste: <b>' + esc(WDAY.format(parseISO(over[0]))) + ', der ' + parseISO(over[0]).getDate() + '.</b> mit ' + money0(vari[over[0]]) + '.'
+      : mikeSVG('happy', 'tiny') + ' Bisher kein Tag über dem Tagesbudget von ' + money0(daily) + '.') + '</p>';
+  }
+  return h + '</section>';
+}
+function calendarHTML(list){
+  const k = S.month, n = dim(k), first = (parseISO(k + '-01').getDay() + 6) % 7, t = today();
+  const {spent, daily, level} = dayLevels(k, list);
   const plan = plannedIn(k), pexp = d => (plan[d] || []).filter(r => r.type === 'expense').reduce((a, r) => a + r.amount, 0), pinc = d => (plan[d] || []).filter(r => r.type === 'income').reduce((a, r) => a + r.amount, 0);
   const pAll = Object.keys(plan).reduce((a, d) => a + pexp(d), 0), pN = Object.values(plan).reduce((a, l) => a + l.filter(r => r.type === 'expense').length, 0);
   let h = '<div class="cal"><div class="cal-head">' + ['Mo','Di','Mi','Do','Fr','Sa','So'].map(x => '<span>' + x + '</span>').join('') + '</div><div class="cal-grid">';

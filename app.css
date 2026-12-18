@@ -590,3 +590,17 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 [data-design="cockpit"] .tabbar .tab.tab-add .plus{border-radius:12px;background:var(--cy);color:var(--accent-fg);box-shadow:0 8px 22px rgba(0,0,0,.35)}
 [data-design="cockpit"] .pills button[aria-pressed="true"]{background:var(--accent-soft);color:var(--cy)}
 [data-design="cockpit"] .mike-name{color:var(--warn)}
+/* Monat auf einen Blick */
+.glance{display:flex;flex-direction:column;gap:10px}
+.glance .block-head h3{margin:0}
+.gl-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.gl-wd{font-size:11px;color:var(--muted);text-align:center;padding-bottom:2px}
+.gl-day{position:relative;height:34px;border:0;border-radius:8px;background:var(--surface-2);font-size:12px;font-weight:600;color:var(--fg);padding:0;font-variant-numeric:tabular-nums}
+.gl-day.lv-ok{background:var(--ok-soft);color:var(--ok)}
+.gl-day.lv-warn{background:var(--warn-soft);color:var(--warn)}
+.gl-day.lv-bad{background:var(--bad);color:var(--surface)}
+.gl-day.fut{background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--muted);font-weight:500}
+.gl-day.today{box-shadow:0 0 0 2px var(--fg)}
+.gl-day i{position:absolute;left:50%;bottom:4px;width:10px;height:2px;margin-left:-5px;border-radius:1px;background:currentColor}
+.gl-note{margin:0;display:block}
+.gl-note .mike.tiny{margin-right:2px}

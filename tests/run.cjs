@@ -1135,6 +1135,17 @@ async function addEntry({amount, merchant, cat, card}){
     ok(await page.evaluate(() => !document.documentElement.hasAttribute('data-design') && document.documentElement.getAttribute('data-theme') === 'light' && !document.querySelector('.ck-hero')), 'nicht zurück auf Graphit');
     await closeSheet();
   });
+  await test('Monat auf einen Blick: Ampelfelder in der Übersicht, teuerster Tag, Antippen öffnet den Tag im Kalender', async () => {
+    await fresh();
+    const d1 = today().slice(0, 7) + '-01';
+    await seed(`(p, es) => { p.totalBudget = 31000; es.put({id:'g1', type:'expense', amount:5000, catId:'lebensmittel', date:'${d1}', merchant:'Billa'}); es.put({id:'g2', type:'expense', amount:500, catId:'lebensmittel', date:'${today()}', merchant:'Bäckerei'}); }`);
+    await go('uebersicht');
+    const g = (await page.innerText('.glance')).replace(/\s+/g, ' ');
+    ok(/Monat auf einen Blick/.test(g) && /Tag über dem Tagesbudget von €\s?10/.test(g) && /, der 1\.\s?mit €\s?50/.test(g), 'Text: ' + g);
+    ok(await page.evaluate(d => document.querySelector('.gl-day[data-day="' + d + '"]').classList.contains('lv-bad'), d1), 'Tag 1 nicht rot');
+    await page.click('.gl-day[data-day="' + d1 + '"]'); await page.waitForTimeout(500);
+    ok(await page.evaluate(d => S.tab === 'eintraege' && S.eMode === 'cal' && S.eDay === d, d1), 'Kalender nicht geöffnet');
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);
