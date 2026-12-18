@@ -536,61 +536,57 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 .pockets .btnrow{align-items:center;justify-content:space-between}
 .amount-wrap b.long{font-size:18px;letter-spacing:.02em}
 .amount-wrap:has(b.long) .input.amount{padding-left:68px}
-/* ---------- Design „Banknote“ (wählbar): Sicherheitspapier, Tintenblau, Rosette um die Tageszahl, Kupfer nur für Mike und Plus ---------- */
-@font-face{font-family:"Archivo";font-style:normal;font-weight:100 900;font-stretch:62% 125%;font-display:swap;src:url(fonts/archivo.woff2) format("woff2-variations"),url(fonts/archivo.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-:root[data-design="banknote"]{
-  --bg:#E8EDE7; --surface:#F4F7F3; --surface-2:#DCE4DC; --fg:#17324A; --muted:#4E6470; --line:#C9D3CB;
-  --accent:#17324A; --accent-fg:#F4F7F3; --accent-soft:#D5DFD8; --fill:#17324A;
-  --ok:#2E6B57; --ok-soft:#D4E6DC; --bad:#B3264A; --bad-soft:#F3DCE2; --sav:#4F4AA6; --sav-soft:#E2E1F3; --warn:#8A5A00; --warn-soft:#F1E6CC;
-  --copper:#B2622E; --copper-fg:#FFF8EF; --guil:#7FA494; --guil2:#C99A76; --glow:transparent; --card-border:transparent;
-  --scrim:rgba(15,30,44,.42); --shadow:0 1px 2px rgba(23,50,74,.05),0 8px 24px rgba(23,50,74,.06);
-  --f-display:"Archivo",-apple-system,system-ui,sans-serif; --f-body:"Archivo",-apple-system,system-ui,sans-serif; color-scheme:light}
-@media (prefers-color-scheme: dark){ :root[data-design="banknote"]:not([data-theme="light"]){
-  --bg:#0F1E2C; --surface:#16293A; --surface-2:#1F3447; --fg:#E9EEE8; --muted:#9DB0B8; --line:#2A3E4F;
-  --accent:#E9EEE8; --accent-fg:#0F1E2C; --accent-soft:#24384A; --fill:#C9D5D0;
-  --ok:#6DBA9A; --ok-soft:#163328; --bad:#EC7790; --bad-soft:#3A1A24; --sav:#A9A4F0; --sav-soft:#25244A; --warn:#E3AA4A; --warn-soft:#33270F;
-  --copper:#D07A43; --copper-fg:#1A0E05; --guil:#3E7A66; --guil2:#8A5532; --card-border:var(--line);
-  --scrim:rgba(0,0,0,.6); --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.3); color-scheme:dark}}
-:root[data-design="banknote"][data-theme="dark"]{
-  --bg:#0F1E2C; --surface:#16293A; --surface-2:#1F3447; --fg:#E9EEE8; --muted:#9DB0B8; --line:#2A3E4F;
-  --accent:#E9EEE8; --accent-fg:#0F1E2C; --accent-soft:#24384A; --fill:#C9D5D0;
-  --ok:#6DBA9A; --ok-soft:#163328; --bad:#EC7790; --bad-soft:#3A1A24; --sav:#A9A4F0; --sav-soft:#25244A; --warn:#E3AA4A; --warn-soft:#33270F;
-  --copper:#D07A43; --copper-fg:#1A0E05; --guil:#3E7A66; --guil2:#8A5532; --card-border:var(--line);
-  --scrim:rgba(0,0,0,.6); --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.3); color-scheme:dark}
-[data-design="banknote"] body{background:var(--bg)}
-/* Schrift: eine Familie, Zahlen und Titel breit, Text normal */
-[data-design="banknote"] .monthbar h1,[data-design="banknote"] .sheet-head h2{font-stretch:125%;font-weight:800;letter-spacing:-.01em}
-[data-design="banknote"] .monthbar h1{font-size:25px}
-[data-design="banknote"] .big{font-stretch:118%;font-weight:800;letter-spacing:-.025em}
-[data-design="banknote"] .hero.flat .big{font-size:44px}
-[data-design="banknote"] .stat strong,[data-design="banknote"] .sumline strong,[data-design="banknote"] .kv strong,[data-design="banknote"] .row-amt,[data-design="banknote"] .mike-head b{font-stretch:112%;font-variant-numeric:tabular-nums lining-nums}
-[data-design="banknote"] .row-title{font-weight:600}
-/* Rosette: Tageszahl wie ein Nennwert */
-[data-design="banknote"] .hero.center .hero-top>.ros{position:relative;display:grid;place-items:center;width:300px;max-width:100%;aspect-ratio:1;margin:-4px auto -2px}
-.ros::before,.ros::after{content:"";position:absolute;inset:0;-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;pointer-events:none}
-.ros::before{background:var(--guil)}
-.ros::after{background:var(--guil2)}
-.ros-in{position:relative;z-index:1;width:58%;aspect-ratio:1;border-radius:50%;border:1px solid var(--guil2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;text-align:center}
-[data-design="banknote"] .ros .eyebrow{font-size:13.5px;margin:0}
-[data-design="banknote"] .ros .big{font-size:60px;font-stretch:125%;line-height:1;letter-spacing:-.035em}
-[data-design="banknote"] .ros .big.sm{font-size:42px}
-.bn-eur{font-size:.42em;vertical-align:1em;margin-right:.12em;font-weight:700;letter-spacing:0}
-[data-design="banknote"] .ros .note{font-size:13px;margin:0}
-[data-design="banknote"] .ros.bad .big{color:var(--bad)}
-/* Balken: Tinte, Heute-Marke in Kupfer */
-[data-design="banknote"] .bar>em{background:var(--copper);opacity:1;width:2px}
-/* Mike in Kupfer */
-[data-design="banknote"] .mike-name{color:var(--copper)}
-[data-design="banknote"] .mike-hello .mike,[data-design="banknote"] .mike-head .mike{border-radius:50%;background:var(--surface);box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--copper)}
-/* Leiste: Tintenblau, Plus in Kupfer */
-[data-design="banknote"] .tabbar .pill{background:var(--fg);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 8px 22px rgba(15,30,44,.22)}
-[data-design="banknote"] .tabbar .tab{color:color-mix(in srgb,var(--bg) 72%,transparent)}
-[data-design="banknote"] .tabbar .tab[aria-current="page"]{background:color-mix(in srgb,var(--bg) 16%,transparent);color:var(--bg)}
-[data-design="banknote"] .tab-add .plus{background:var(--copper);color:var(--copper-fg)}
-/* Einträge wie ein Kassabuch: große Tageszahl */
-[data-design="banknote"] .dayhead{align-items:flex-end;padding:16px 14px 6px;background:none;border-top:1px solid var(--line);font-weight:500}
-[data-design="banknote"] .list>.dayhead:first-child{border-top:0}
-.dayhead .dh{display:flex;align-items:baseline;gap:8px;text-transform:none}
-.dayhead .dh b{font-size:30px;font-stretch:125%;font-weight:800;line-height:.85;color:var(--fg);letter-spacing:-.02em;font-variant-numeric:tabular-nums lining-nums}
-[data-design="banknote"] .brand,[data-design="banknote"] .block-head h2{font-stretch:125%;font-weight:800;letter-spacing:-.01em}
-[data-design="banknote"] .brand small{font-stretch:100%;font-weight:500}
+/* ---------- Design „Cockpit“ (wählbar, immer dunkel): Flugdeck-Farben – Weiß Ist-Werte, Cyan Budget/Auswahl, Magenta Prognose, Grün im Plan, Bernstein Vorsicht, Rot drüber ---------- */
+@font-face{font-family:"B612";font-style:normal;font-weight:400;font-display:swap;src:url(fonts/b612-400.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"B612";font-style:normal;font-weight:700;font-display:swap;src:url(fonts/b612-700.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root[data-design="cockpit"]{
+  --bg:#151B22; --surface:#1C242D; --surface-2:#25303B; --fg:#ECF0F3; --muted:#9AA8B5; --line:#2E3944; --card-border:#2E3944;
+  --accent:#3FC8E4; --accent-fg:#0E1419; --accent-soft:#163540; --fill:#4CC38A;
+  --ok:#4CC38A; --ok-soft:#15342A; --sav:#3FC8E4; --sav-soft:#163540; --warn:#F0A72E; --warn-soft:#3A2A0F; --bad:#F0524C; --bad-soft:#3D1A1A;
+  --cy:#3FC8E4; --mag:#D65CC9; --glow:transparent;
+  --scrim:rgba(0,0,0,.6); --viewer:#000; --shadow:none; --r-lg:12px; --r-md:10px; --r-sm:6px;
+  --f-display:"B612",-apple-system,system-ui,sans-serif; --f-body:"B612",-apple-system,system-ui,sans-serif; color-scheme:dark}
+[data-design="cockpit"] body{background:var(--bg);font-size:14.5px}
+[data-design="cockpit"] .list,[data-design="cockpit"] .panel,[data-design="cockpit"] .cal,[data-design="cockpit"] .stat,[data-design="cockpit"] .mike-card,[data-design="cockpit"] .hero.flat .kv.split{border:1px solid var(--line)!important;box-shadow:none}
+[data-design="cockpit"] .iconbtn{border:1px solid var(--line);box-shadow:none}
+[data-design="cockpit"] .num,[data-design="cockpit"] .amt,[data-design="cockpit"] .big,[data-design="cockpit"] .row-amt{font-variant-numeric:tabular-nums}
+[data-design="cockpit"] .big,[data-design="cockpit"] .monthbar h1,[data-design="cockpit"] .sheet-head h2,[data-design="cockpit"] .brand{letter-spacing:0}
+[data-design="cockpit"] .msg.me{background:var(--surface-2);color:var(--fg);border:1px solid var(--cy)}
+/* Zeigerinstrument */
+[data-design="cockpit"] .hero.center .hero-top>.ck-hero{position:relative;display:block;width:100%;max-width:340px;margin:0 auto}
+.ck-gauge{display:block;width:100%;height:auto}
+.ck-gauge path{fill:none}
+.ck-gauge .g-track{stroke:var(--surface-2);stroke-width:12}
+.ck-gauge .g-red{stroke:var(--bad);stroke-width:12}.ck-gauge .g-amb{stroke:var(--warn);stroke-width:12}.ck-gauge .g-grn{stroke:var(--ok);stroke-width:12}
+.ck-gauge .g-tick{stroke:var(--fg);stroke-width:2}
+.ck-gauge .g-ndl{stroke:var(--fg);stroke-width:4;stroke-linecap:round}
+.ck-gauge .g-hub{fill:var(--fg)}
+.ck-gauge text{fill:var(--muted);font-size:12px;text-anchor:middle;font-family:var(--f-body)}
+@media (prefers-reduced-motion: no-preference){.ck-gauge .g-ndl.sw{transform-origin:50% 59.8%;animation:ck-sweep .9s cubic-bezier(.2,.8,.2,1)}}
+@keyframes ck-sweep{from{transform:rotate(-200deg)}}
+.ck-read{position:absolute;left:0;right:0;top:66%;display:flex;flex-direction:column;align-items:center;gap:4px}
+.ck-read span{font-size:13px;color:var(--muted)}
+.ck-read b{border:2px solid var(--fg);border-radius:6px;padding:1px 14px;font-size:32px;line-height:1.15;font-variant-numeric:tabular-nums}
+.ck-hero.bad .ck-read b{border-color:var(--bad);color:var(--bad)}
+.ck-side{position:absolute;top:0;display:flex;flex-direction:column;font-size:12px;color:var(--muted);line-height:1.35}
+.ck-side.l{left:0;align-items:flex-start}.ck-side.r{right:0;align-items:flex-end}
+.ck-side b{font-size:16px;color:var(--fg)}.ck-side b.cy{color:var(--cy)}
+/* Monatsband */
+.ck-band{display:flex;flex-direction:column;gap:8px;margin:2px 2px 0;text-align:left}
+.ck-band-l{display:flex;justify-content:space-between;font-size:13px;color:var(--muted)}
+.ck-band-l b{color:var(--fg)}.ck-band-l b.mag{color:var(--mag)}
+.ck-track{position:relative;height:10px;background:var(--surface-2)}
+.ck-track i{position:absolute;inset:0 auto 0 0;background:var(--fg)}
+.ck-track s{position:absolute;top:4px;height:3px;background:repeating-linear-gradient(90deg,var(--mag) 0 5px,transparent 5px 9px)}
+.ck-track u{position:absolute;top:-2px;width:12px;height:12px;margin-left:-6px;background:var(--mag);transform:rotate(45deg)}
+.ck-track em{position:absolute;top:12px;width:0;height:0;margin-left:-7px;border:7px solid transparent;border-top:0;border-bottom:10px solid var(--cy)}
+.ck-bud{position:relative;height:16px;font-size:11.5px;color:var(--cy);margin-top:4px;white-space:nowrap}
+.ck-bud span{position:absolute;top:0}
+/* Logbuch-Köpfe, Leiste */
+[data-design="cockpit"] .dayhead{background:none;color:var(--cy);font-weight:400;font-size:12.5px;border-bottom:1px solid var(--line)}
+[data-design="cockpit"] .tabbar .pill{background:var(--surface);border:1px solid var(--line);border-radius:12px;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 8px 22px rgba(0,0,0,.35)}
+[data-design="cockpit"] .tabbar .tab{border-radius:8px}
+[data-design="cockpit"] .tabbar .tab[aria-current="page"]{background:var(--accent-soft);color:var(--cy)}
+[data-design="cockpit"] .tabbar .tab.tab-add .plus{border-radius:12px;background:var(--cy);color:var(--accent-fg);box-shadow:0 8px 22px rgba(0,0,0,.35)}
+[data-design="cockpit"] .pills button[aria-pressed="true"]{background:var(--accent-soft);color:var(--cy)}
+[data-design="cockpit"] .mike-name{color:var(--warn)}

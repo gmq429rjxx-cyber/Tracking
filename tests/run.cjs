@@ -1118,23 +1118,21 @@ async function addEntry({amount, merchant, cat, card}){
     await closeSheet();
     ok(await page.evaluate(() => { const ch = S.profile.cards.find(x => x.parentId === 'y'); return curSibling('y', 'CHF').id === ch.id && curSibling(ch.id, 'EUR').id === 'y' && curSibling('y', 'USD') === null; }), 'curSibling');
   });
-  await test('Design Banknote: umschaltbar, Rosette um die Tageszahl, große Tageszahlen in der Liste, zurück auf Graphit', async () => {
+  await test('Design Cockpit: umschaltbar, Instrument und Monatsband, immer dunkel, zurück auf Graphit', async () => {
     await fresh();
     await seed(`(p, es) => { p.totalBudget = 150000; const d = '${today()}'; es.put({id:'b1', type:'expense', amount:1250, catId:'lebensmittel', date:d, merchant:'Bäckerei'}); }`);
+    await page.evaluate(() => localStorage.setItem('kb-look', JSON.stringify({theme:'light'})));
     await page.evaluate(() => openSettings()); await page.waitForTimeout(300);
-    await page.click('[data-look-design="banknote"]'); await page.waitForTimeout(300);
-    ok(await page.evaluate(() => document.documentElement.getAttribute('data-design') === 'banknote' && !document.querySelector('[data-look-accent]')), 'nicht umgeschaltet');
+    await page.click('[data-look-design="cockpit"]'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => document.documentElement.getAttribute('data-design') === 'cockpit' && !document.documentElement.hasAttribute('data-theme') && !document.querySelector('[data-look-accent]') && !document.querySelector('[data-look-theme]')), 'nicht umgeschaltet');
     await closeSheet(); await go('uebersicht'); await page.reload(); await page.waitForTimeout(600);
-    ok(await page.evaluate(() => document.documentElement.getAttribute('data-design') === 'banknote'), 'nach Neuladen weg');
-    const r = (await page.innerText('.ros')).replace(/\s+/g, ' ');
-    ok(/Heute (frei|drüber) € ?\d/.test(r) && /pro Tag/.test(r), 'Rosette: ' + r);
-    ok(await page.evaluate(() => getComputedStyle(document.querySelector('.ros'), '::before').webkitMaskImage.startsWith('url(')), 'Rosette ohne Linien');
-    await go('eintraege');
-    const dh = await page.innerText('.dayhead .dh');
-    ok(new RegExp('^' + new Date().getDate() + '\\s').test(dh), 'Tageszahl: ' + dh);
+    ok(await page.evaluate(() => document.documentElement.getAttribute('data-design') === 'cockpit' && getComputedStyle(document.body).backgroundColor === 'rgb(21, 27, 34)'), 'nach Neuladen nicht dunkel');
+    const r = (await page.innerText('.ck-hero')).replace(/\s+/g, ' ');
+    ok(/Tagesbudget € ?\d/.test(r) && /Heute bezahlt € ?1[23]\b/.test(r) && /Heute (frei|drüber) € ?\d/.test(r), 'Instrument: ' + r);
+    ok(await page.isVisible('.ck-gauge .g-ndl') && /Budget €\s?1\.500/.test(await page.innerText('.ck-band')), 'Band');
     await page.evaluate(() => openSettings()); await page.waitForTimeout(300);
     await page.click('[data-look-design="graphit"]'); await page.waitForTimeout(300);
-    ok(await page.evaluate(() => !document.documentElement.hasAttribute('data-design') && !!document.querySelector('[data-look-accent]') && !document.querySelector('.dayhead .dh')), 'nicht zurück auf Graphit');
+    ok(await page.evaluate(() => !document.documentElement.hasAttribute('data-design') && document.documentElement.getAttribute('data-theme') === 'light' && !document.querySelector('.ck-hero')), 'nicht zurück auf Graphit');
     await closeSheet();
   });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {

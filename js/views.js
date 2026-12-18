@@ -20,17 +20,26 @@ function render(){
   else { v.dataset.shell = ''; v.innerHTML = ({uebersicht:viewOverview, budgets:viewBudgets, karten:viewCards, statistik:viewStats, fixkosten:viewFixed}[S.tab] || viewOverview)(); }
 }
 const monthBar = (label, act) => '<div class="monthbar"><h1>' + esc(label) + '</h1><div class="navpair"><button class="iconbtn" data-act="' + act + '" data-d="-1" aria-label="Zurück">' + ICON.left + '</button><button class="iconbtn" data-act="' + act + '" data-d="1" aria-label="Weiter">' + ICON.right + '</button></div></div>';
-/* Design „Banknote“: Guilloche-Rosette als Maske (einmal erzeugt), die Tageszahl steht darin wie ein Nennwert */
-const isBN = () => document.documentElement.getAttribute('data-design') === 'banknote';
-(function(){
-  const ros = (R, amp, m, n, step) => { let d = ''; for (let k = 0; k < n; k++) for (let i = 0; i <= 180; i++) { const a = i / 180 * Math.PI * 2, r = R + amp * Math.sin(m * a + k * step); d += (i ? 'L' : 'M') + (150 + r * Math.cos(a)).toFixed(1) + ' ' + (150 + r * Math.sin(a)).toFixed(1); } return d; };
-  const url = (d, w) => 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><path d="' + d + '" fill="none" stroke="#000" stroke-width="' + w + '"/></svg>') + '")';
-  const st = document.createElement('style');
-  st.textContent = '.ros::before{-webkit-mask-image:' + url(ros(133, 11, 18, 14, .23), .75) + ';mask-image:' + url(ros(133, 11, 18, 14, .23), .75) + '}' +
-    '.ros::after{-webkit-mask-image:' + url(ros(102, 7, 12, 10, .31), .7) + ';mask-image:' + url(ros(102, 7, 12, 10, .31), .7) + '}';
-  document.head.appendChild(st);
-})();
-const bnAmt = c => '<span class="bn-eur">€</span>' + esc(money0(Math.abs(c)).replace(/^−?\s*€\s*/, ''));
+/* Design „Cockpit“: Tagesbudget als Zeigerinstrument, Monat als Band mit Budget-Marke (Cyan) und Prognose (Magenta) */
+const isCK = () => document.documentElement.getAttribute('data-design') === 'cockpit';
+let ckSwept = false;
+function ckGauge(v, max){
+  const cx = 150, cy = 128, R = 104, A = x => (150 + 240 * Math.max(0, Math.min(1, x / max))) * Math.PI / 180;
+  const pt = (a, r) => (cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1);
+  const arc = (f0, f1) => 'M' + pt(A(f0 * max), R) + ' A' + R + ' ' + R + ' 0 ' + (240 * (f1 - f0) > 180 ? 1 : 0) + ' 1 ' + pt(A(f1 * max), R);
+  let ticks = ''; for (let f = 0; f <= 1.001; f += .25) ticks += 'M' + pt(A(f * max), R - 13) + ' L' + pt(A(f * max), R - 23) + ' ';
+  const lbl = (f, t) => { const a = A(f * max); return '<text x="' + (cx + (R - 36) * Math.cos(a)).toFixed(1) + '" y="' + (cy + (R - 36) * Math.sin(a) + 4).toFixed(1) + '">' + t + '</text>'; };
+  return '<svg class="ck-gauge" viewBox="0 0 300 214" aria-hidden="true"><path class="g-track" d="' + arc(0, 1) + '"/><path class="g-red" d="' + arc(0, .1) + '"/><path class="g-amb" d="' + arc(.1, .25) + '"/><path class="g-grn" d="' + arc(.25, 1) + '"/>' +
+    '<path class="g-tick" d="' + ticks + '"/>' + lbl(0, '0') + lbl(1, esc(String(Math.round(max / 100)))) +
+    '<path class="g-ndl' + (ckSwept ? '' : (ckSwept = true, ' sw')) + '" d="M' + pt(A(v), 16) + ' L' + pt(A(v), R - 8) + '"/><circle class="g-hub" cx="' + cx + '" cy="' + cy + '" r="7"/></svg>';
+}
+function ckBand(spent, budget, fc){
+  const top = Math.max(budget, fc || 0, spent) * 1.08, P = x => (Math.min(x, top) / top * 100).toFixed(1) + '%';
+  return '<div class="ck-band"><div class="ck-band-l"><span>Ausgegeben <b>' + money0(spent) + '</b></span>' + (fc ? '<span>Prognose <b class="mag">' + money0(fc) + '</b></span>' : '') + '</div>' +
+    '<div class="ck-track" role="img" aria-label="Ausgegeben ' + money0(spent) + (fc ? ', Prognose ' + money0(fc) : '') + ', Budget ' + money0(budget) + '"><i style="width:' + P(spent) + '"></i>' +
+    (fc > spent ? '<s style="left:' + P(spent) + ';width:calc(' + P(fc) + ' - ' + P(spent) + ')"></s><u style="left:' + P(fc) + '"></u>' : '') + '<em style="left:' + P(budget) + '"></em></div>' +
+    '<div class="ck-bud"><span style="' + (budget / top > .5 ? 'right:calc(100% - ' + P(budget) + ' - 7px)' : 'left:calc(' + P(budget) + ' - 7px)') + '">Budget ' + money0(budget) + '</span></div></div>';
+}
 function badge(cat){
   const ic = CAT_ICON[cat.id] || (/^lohn-/.test(cat.id) ? CAT_ICON.lohn : null);
   return '<span class="badge" style="--c:var(--c' + (cat.color % 20) + ')" aria-hidden="true">' + (ic ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ic + '</svg>' : esc((cat.name || '?').trim().charAt(0).toUpperCase())) + '</span>';
@@ -82,22 +91,23 @@ function viewOverview(){
   let h = monthBar(monthLabel(k), 'month');
   h += '<div class="app-col" style="display:flex;flex-direction:column;gap:18px">';
   const hasSav = cats().some(c => c.saving);
-  let dayH = '', bnHint = '';
+  let dayH = '', ckFc = 0;
   if (tb && isCur) {
     const t = today(), remDays = dim(k) - daysGone + 1;
     const db = dailyBase(k), before = db.spent(list.filter(e => e.date < t)), spentToday = db.spent(list.filter(e => e.date === t));
     const perDay = Math.floor((db.budget - before - db.due) / remDays), todayLeft = perDay - spentToday;
-    if (isBN()) bnHint = db.hint.replace(/^ · /, '');
-    if (isBN()) dayH = '<div class="ros' + (perDay <= 0 || todayLeft < 0 ? ' bad' : '') + '"><div class="ros-in">' + (perDay <= 0
-      ? '<div class="eyebrow">Heute frei</div><div class="big">€ 0</div><div class="note">Reserve aufgebraucht</div>'
-      : '<div class="eyebrow">' + (todayLeft >= 0 ? 'Heute frei' : 'Heute drüber') + '</div><div class="big' + (Math.abs(Math.round(todayLeft / 100)) >= 1000 ? ' sm' : '') + '">' + bnAmt(todayLeft) + '</div><div class="note">von ' + esc(money0(perDay)) + ' pro Tag</div>') + '</div></div>';
+    if (isCK()) { const f = mikeForecast(k); if (f) ckFc = budgetSpent(list) + f.restVar; }
+    if (isCK()) dayH = '<div class="ck-hero' + (perDay <= 0 || todayLeft < 0 ? ' bad' : '') + '">' + ckGauge(perDay > 0 ? Math.max(0, todayLeft) : 0, Math.max(perDay, 100)) +
+      '<div class="ck-side l"><span>Tagesbudget</span><b class="cy">' + esc(money0(Math.max(0, perDay))) + '</b></div><div class="ck-side r"><span>Heute bezahlt</span><b>' + esc(money0(spentToday)) + '</b></div>' +
+      '<div class="ck-read"><span>' + (perDay <= 0 ? 'Reserve aufgebraucht' : todayLeft >= 0 ? 'Heute frei' : 'Heute drüber') + '</span><b>' + esc(money0(perDay <= 0 ? 0 : Math.abs(todayLeft))) + '</b></div></div>';
     else dayH = perDay <= 0
       ? '<div><div class="eyebrow">Heute verfügbar</div><div class="big badtxt">aufgebraucht</div><div class="note">Keine Reserve mehr bis Monatsende' + esc(db.hint) + '</div></div>'
       : '<div><div class="eyebrow">' + (todayLeft >= 0 ? 'Heute noch verfügbar' : 'Heute über Tagesbudget') + '</div><div class="big' + (todayLeft < 0 ? ' badtxt' : '') + '">' + money(Math.abs(todayLeft)) + '</div><div class="note">Tagesbudget ' + money0(perDay) + ' bis Monatsende' + esc(db.hint) + '</div></div>';
   }
   const bsAll = tb ? budgetSpent(list) : 0;
   h += '<section class="hero flat center"><div class="hero-top">' + (dayH || '<div><div class="eyebrow">Ausgaben</div><div class="big">' + money(s.exp) + '</div></div>') + '</div>';
-  if (tb) { const st = budgetState(bsAll, tb, pace) || 'ok'; h += '<div class="hero-bar" role="img" aria-label="' + Math.round(bsAll / tb * 100) + ' Prozent des Budgets verbraucht"><span class="bar ' + st + '"><i style="width:' + Math.min(100, bsAll / tb * 100).toFixed(1) + '%"></i>' + (isCur && pace > 0 && pace < 1 ? '<em style="left:' + (pace * 100).toFixed(1) + '%"></em>' : '') + '</span><b>' + Math.round(bsAll / tb * 100) + ' %</b></div>'; }
+  if (tb && isCK() && dayH) h += ckBand(bsAll, tb, ckFc);
+  else if (tb) { const st = budgetState(bsAll, tb, pace) || 'ok'; h += '<div class="hero-bar" role="img" aria-label="' + Math.round(bsAll / tb * 100) + ' Prozent des Budgets verbraucht"><span class="bar ' + st + '"><i style="width:' + Math.min(100, bsAll / tb * 100).toFixed(1) + '%"></i>' + (isCur && pace > 0 && pace < 1 ? '<em style="left:' + (pace * 100).toFixed(1) + '%"></em>' : '') + '</span><b>' + Math.round(bsAll / tb * 100) + ' %</b></div>'; }
   h += '<div class="kv split">' + (dayH ? '<div><span>Ausgaben</span><strong>' + money(s.exp) + '</strong></div>' : '') + '<div><span>Einnahmen</span><strong class="pos">' + money(s.inc) + '</strong></div>' + (hasSav ? '<div><span>Gespart</span><strong class="' + (s.sav ? 'savtxt' : '') + '">' + money(s.sav) + '</strong></div>' : '') + (!dayH || !hasSav ? '<div><span>Saldo</span><strong class="' + (s.bal < 0 ? 'badtxt' : '') + '">' + money(s.bal) + '</strong></div>' : '') + (!dayH && !hasSav ? '<div><span>Ø pro Tag</span><strong>' + money(Math.round(s.exp / Math.max(1, daysGone))) + '</strong></div>' : '') + '</div>';
   if (tb) {
     /* Kurz: Ausgaben in Kategorien mit Monatsbudget gegen das Monatsbudget; was nicht mitzählt (Jahresbudget, ohne Budget), steht in Klammern */
@@ -106,7 +116,6 @@ function viewOverview(){
     const parts = [money0(bsAll) + ' von ' + money0(tb) + ' Budget' + (out.length ? ' (ohne ' + esc(out.length <= 2 ? out.join(', ') : out.length + ' Kategorien') + ')' : ''),
       left >= 0 ? 'noch ' + money0(left) : '<b class="badtxt">' + money0(-left) + ' drüber</b>'];
     if (isCur) parts.push((dim(k) - daysGone) + ' Tage übrig');
-    if (bnHint) parts.push(esc(bnHint));
     h += '<p class="note hero-foot">' + parts.join(' · ') + '</p>';
   }
   h += '</section>';
@@ -304,7 +313,7 @@ function fillEntries(){
   let h = '<div class="list">';
   for (const [d, arr] of groups) {
     const ds = sums(arr);
-    h += '<div class="dayhead">' + (isBN() ? '<span class="dh"><b>' + parseISO(d).getDate() + '</b>' + esc(WDAY.format(parseISO(d))) + '</span>' : '<span>' + esc(DAY.format(parseISO(d))) + '</span>') + '<span class="num">' + (ds.exp ? (ds.exp > 0 ? '− ' : '+ ') + money(Math.abs(ds.exp)) : '') + (ds.inc ? (ds.exp ? ' · ' : '') + '+ ' + money(ds.inc) : '') + '</span></div>';
+    h += '<div class="dayhead"><span>' + esc(DAY.format(parseISO(d))) + '</span><span class="num">' + (ds.exp ? (ds.exp > 0 ? '− ' : '+ ') + money(Math.abs(ds.exp)) : '') + (ds.inc ? (ds.exp ? ' · ' : '') + '+ ' + money(ds.inc) : '') + '</span></div>';
     h += arr.map(e => '<div class="swipe"><div class="swipe-act">' + (e.pending ? '<button class="settle" data-act="sw-settle" data-id="' + esc(e.id) + '">Gebucht</button>' : '') + '<button class="del" data-act="sw-del" data-id="' + esc(e.id) + '">Löschen</button></div>' + entryRow(e, false) + '</div>').join('');
   }
   const pend = allEntries().filter(e => e.pending);
