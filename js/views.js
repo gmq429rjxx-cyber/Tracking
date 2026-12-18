@@ -20,6 +20,17 @@ function render(){
   else { v.dataset.shell = ''; v.innerHTML = ({uebersicht:viewOverview, budgets:viewBudgets, karten:viewCards, statistik:viewStats, fixkosten:viewFixed}[S.tab] || viewOverview)(); }
 }
 const monthBar = (label, act) => '<div class="monthbar"><h1>' + esc(label) + '</h1><div class="navpair"><button class="iconbtn" data-act="' + act + '" data-d="-1" aria-label="Zurück">' + ICON.left + '</button><button class="iconbtn" data-act="' + act + '" data-d="1" aria-label="Weiter">' + ICON.right + '</button></div></div>';
+/* Design „Banknote“: Guilloche-Rosette als Maske (einmal erzeugt), die Tageszahl steht darin wie ein Nennwert */
+const isBN = () => document.documentElement.getAttribute('data-design') === 'banknote';
+(function(){
+  const ros = (R, amp, m, n, step) => { let d = ''; for (let k = 0; k < n; k++) for (let i = 0; i <= 180; i++) { const a = i / 180 * Math.PI * 2, r = R + amp * Math.sin(m * a + k * step); d += (i ? 'L' : 'M') + (150 + r * Math.cos(a)).toFixed(1) + ' ' + (150 + r * Math.sin(a)).toFixed(1); } return d; };
+  const url = (d, w) => 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><path d="' + d + '" fill="none" stroke="#000" stroke-width="' + w + '"/></svg>') + '")';
+  const st = document.createElement('style');
+  st.textContent = '.ros::before{-webkit-mask-image:' + url(ros(133, 11, 18, 14, .23), .75) + ';mask-image:' + url(ros(133, 11, 18, 14, .23), .75) + '}' +
+    '.ros::after{-webkit-mask-image:' + url(ros(102, 7, 12, 10, .31), .7) + ';mask-image:' + url(ros(102, 7, 12, 10, .31), .7) + '}';
+  document.head.appendChild(st);
+})();
+const bnAmt = c => '<span class="bn-eur">€</span>' + esc(money0(Math.abs(c)).replace(/^−?\s*€\s*/, ''));
 function badge(cat){
   const ic = CAT_ICON[cat.id] || (/^lohn-/.test(cat.id) ? CAT_ICON.lohn : null);
   return '<span class="badge" style="--c:var(--c' + (cat.color % 20) + ')" aria-hidden="true">' + (ic ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + ic + '</svg>' : esc((cat.name || '?').trim().charAt(0).toUpperCase())) + '</span>';
@@ -71,12 +82,16 @@ function viewOverview(){
   let h = monthBar(monthLabel(k), 'month');
   h += '<div class="app-col" style="display:flex;flex-direction:column;gap:18px">';
   const hasSav = cats().some(c => c.saving);
-  let dayH = '';
+  let dayH = '', bnHint = '';
   if (tb && isCur) {
     const t = today(), remDays = dim(k) - daysGone + 1;
     const db = dailyBase(k), before = db.spent(list.filter(e => e.date < t)), spentToday = db.spent(list.filter(e => e.date === t));
     const perDay = Math.floor((db.budget - before - db.due) / remDays), todayLeft = perDay - spentToday;
-    dayH = perDay <= 0
+    if (isBN()) bnHint = db.hint.replace(/^ · /, '');
+    if (isBN()) dayH = '<div class="ros' + (perDay <= 0 || todayLeft < 0 ? ' bad' : '') + '"><div class="ros-in">' + (perDay <= 0
+      ? '<div class="eyebrow">Heute frei</div><div class="big">€ 0</div><div class="note">Reserve aufgebraucht</div>'
+      : '<div class="eyebrow">' + (todayLeft >= 0 ? 'Heute frei' : 'Heute drüber') + '</div><div class="big' + (Math.abs(Math.round(todayLeft / 100)) >= 1000 ? ' sm' : '') + '">' + bnAmt(todayLeft) + '</div><div class="note">von ' + esc(money0(perDay)) + ' pro Tag</div>') + '</div></div>';
+    else dayH = perDay <= 0
       ? '<div><div class="eyebrow">Heute verfügbar</div><div class="big badtxt">aufgebraucht</div><div class="note">Keine Reserve mehr bis Monatsende' + esc(db.hint) + '</div></div>'
       : '<div><div class="eyebrow">' + (todayLeft >= 0 ? 'Heute noch verfügbar' : 'Heute über Tagesbudget') + '</div><div class="big' + (todayLeft < 0 ? ' badtxt' : '') + '">' + money(Math.abs(todayLeft)) + '</div><div class="note">Tagesbudget ' + money0(perDay) + ' bis Monatsende' + esc(db.hint) + '</div></div>';
   }
@@ -91,6 +106,7 @@ function viewOverview(){
     const parts = [money0(bsAll) + ' von ' + money0(tb) + ' Budget' + (out.length ? ' (ohne ' + esc(out.length <= 2 ? out.join(', ') : out.length + ' Kategorien') + ')' : ''),
       left >= 0 ? 'noch ' + money0(left) : '<b class="badtxt">' + money0(-left) + ' drüber</b>'];
     if (isCur) parts.push((dim(k) - daysGone) + ' Tage übrig');
+    if (bnHint) parts.push(esc(bnHint));
     h += '<p class="note hero-foot">' + parts.join(' · ') + '</p>';
   }
   h += '</section>';
@@ -288,7 +304,7 @@ function fillEntries(){
   let h = '<div class="list">';
   for (const [d, arr] of groups) {
     const ds = sums(arr);
-    h += '<div class="dayhead"><span>' + esc(DAY.format(parseISO(d))) + '</span><span class="num">' + (ds.exp ? (ds.exp > 0 ? '− ' : '+ ') + money(Math.abs(ds.exp)) : '') + (ds.inc ? (ds.exp ? ' · ' : '') + '+ ' + money(ds.inc) : '') + '</span></div>';
+    h += '<div class="dayhead">' + (isBN() ? '<span class="dh"><b>' + parseISO(d).getDate() + '</b>' + esc(WDAY.format(parseISO(d))) + '</span>' : '<span>' + esc(DAY.format(parseISO(d))) + '</span>') + '<span class="num">' + (ds.exp ? (ds.exp > 0 ? '− ' : '+ ') + money(Math.abs(ds.exp)) : '') + (ds.inc ? (ds.exp ? ' · ' : '') + '+ ' + money(ds.inc) : '') + '</span></div>';
     h += arr.map(e => '<div class="swipe"><div class="swipe-act">' + (e.pending ? '<button class="settle" data-act="sw-settle" data-id="' + esc(e.id) + '">Gebucht</button>' : '') + '<button class="del" data-act="sw-del" data-id="' + esc(e.id) + '">Löschen</button></div>' + entryRow(e, false) + '</div>').join('');
   }
   const pend = allEntries().filter(e => e.pending);

@@ -1118,6 +1118,25 @@ async function addEntry({amount, merchant, cat, card}){
     await closeSheet();
     ok(await page.evaluate(() => { const ch = S.profile.cards.find(x => x.parentId === 'y'); return curSibling('y', 'CHF').id === ch.id && curSibling(ch.id, 'EUR').id === 'y' && curSibling('y', 'USD') === null; }), 'curSibling');
   });
+  await test('Design Banknote: umschaltbar, Rosette um die Tageszahl, große Tageszahlen in der Liste, zurück auf Graphit', async () => {
+    await fresh();
+    await seed(`(p, es) => { p.totalBudget = 150000; const d = '${today()}'; es.put({id:'b1', type:'expense', amount:1250, catId:'lebensmittel', date:d, merchant:'Bäckerei'}); }`);
+    await page.evaluate(() => openSettings()); await page.waitForTimeout(300);
+    await page.click('[data-look-design="banknote"]'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => document.documentElement.getAttribute('data-design') === 'banknote' && !document.querySelector('[data-look-accent]')), 'nicht umgeschaltet');
+    await closeSheet(); await go('uebersicht'); await page.reload(); await page.waitForTimeout(600);
+    ok(await page.evaluate(() => document.documentElement.getAttribute('data-design') === 'banknote'), 'nach Neuladen weg');
+    const r = (await page.innerText('.ros')).replace(/\s+/g, ' ');
+    ok(/Heute (frei|drüber) € ?\d/.test(r) && /pro Tag/.test(r), 'Rosette: ' + r);
+    ok(await page.evaluate(() => getComputedStyle(document.querySelector('.ros'), '::before').webkitMaskImage.startsWith('url(')), 'Rosette ohne Linien');
+    await go('eintraege');
+    const dh = await page.innerText('.dayhead .dh');
+    ok(new RegExp('^' + new Date().getDate() + '\\s').test(dh), 'Tageszahl: ' + dh);
+    await page.evaluate(() => openSettings()); await page.waitForTimeout(300);
+    await page.click('[data-look-design="graphit"]'); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => !document.documentElement.hasAttribute('data-design') && !!document.querySelector('[data-look-accent]') && !document.querySelector('.dayhead .dh')), 'nicht zurück auf Graphit');
+    await closeSheet();
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);

@@ -5,24 +5,31 @@ const ACCENTS = [['graphit','Graphit','#1A1A1E'],['blau','Blau','#2F5FD0'],['pet
 function getLook(){ try { return JSON.parse(localStorage.getItem('kb-look') || '{}'); } catch (_) { return {}; } }
 function applyLook(l){
   const r = document.documentElement;
-  if (l.accent && l.accent !== 'graphit' && ACCENTS.some(a => a[0] === l.accent)) r.setAttribute('data-accent', l.accent); else r.removeAttribute('data-accent');
+  const bn = l.design === 'banknote';
+  if (bn) r.setAttribute('data-design', 'banknote'); else r.removeAttribute('data-design');
+  if (typeof kbMeta === 'function') kbMeta(bn);
+  if (!bn && l.accent && l.accent !== 'graphit' && ACCENTS.some(a => a[0] === l.accent)) r.setAttribute('data-accent', l.accent); else r.removeAttribute('data-accent');
   if (l.theme === 'light' || l.theme === 'dark') r.setAttribute('data-theme', l.theme); else r.removeAttribute('data-theme');
   try { localStorage.setItem('kb-look', JSON.stringify(l)); } catch (_) {}
 }
 function lookPanel(){
   const l = getLook(), acc = ACCENTS.some(a => a[0] === l.accent) ? l.accent : 'graphit', th = l.theme || 'system';
+  const bn = l.design === 'banknote';
   return '<section class="panel"><h3>Erscheinungsbild</h3>' +
-    '<div class="field"><span>Akzentfarbe</span><div class="seg" role="group" aria-label="Akzentfarbe" style="display:grid;grid-template-columns:repeat(4,1fr)">' + ACCENTS.map(([k, n, c]) => '<button type="button" data-look-accent="' + k + '" aria-pressed="' + (acc === k) + '"><span class="lookopt"><i class="looksw" style="--sw:' + c + '"></i>' + n + '</span></button>').join('') + '</div></div>' +
+    '<div class="field"><span>Design</span><div class="seg" role="group" aria-label="Design" style="display:grid;grid-template-columns:repeat(2,1fr)">' + [['graphit','Graphit'],['banknote','Banknote']].map(([k, n]) => '<button type="button" data-look-design="' + k + '" aria-pressed="' + ((bn ? 'banknote' : 'graphit') === k) + '">' + n + '</button>').join('') + '</div></div>' +
+    (bn ? '' : '<div class="field"><span>Akzentfarbe</span><div class="seg" role="group" aria-label="Akzentfarbe" style="display:grid;grid-template-columns:repeat(4,1fr)">' + ACCENTS.map(([k, n, c]) => '<button type="button" data-look-accent="' + k + '" aria-pressed="' + (acc === k) + '"><span class="lookopt"><i class="looksw" style="--sw:' + c + '"></i>' + n + '</span></button>').join('') + '</div></div>') +
     '<div class="field"><span>Modus</span><div class="seg" role="group" aria-label="Modus" style="display:grid;grid-template-columns:repeat(3,1fr)">' + [['system','Automatisch'],['light','Hell'],['dark','Dunkel']].map(([k, n]) => '<button type="button" data-look-theme="' + k + '" aria-pressed="' + (th === k) + '">' + n + '</button>').join('') + '</div></div></section>';
 }
 document.addEventListener('click', ev => {
-  const a = ev.target.closest('[data-look-accent]'), t = ev.target.closest('[data-look-theme]');
-  if (!a && !t) return;
+  const a = ev.target.closest('[data-look-accent]'), t = ev.target.closest('[data-look-theme]'), d = ev.target.closest('[data-look-design]');
+  if (!a && !t && !d) return;
   const l = getLook();
   if (a) l.accent = a.dataset.lookAccent;
+  if (d) l.design = d.dataset.lookDesign;
   if (t) l.theme = t.dataset.lookTheme;
   applyLook(l);
-  const sec = (a || t).closest('.panel'); if (sec) sec.outerHTML = lookPanel();
+  const sec = (a || t || d).closest('.panel'); if (sec) sec.outerHTML = lookPanel();
+  if (d && S.ready) render();
 });
 function openSettings(){
   const used = {}; for (const e of allEntries()) for (const id of new Set(entryCats(e))) used[id] = (used[id] || 0) + 1;

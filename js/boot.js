@@ -1,2 +1,3 @@
-// Farbschema vor dem ersten Zeichnen setzen (verhindert Aufblitzen)
-try{var l=JSON.parse(localStorage.getItem("kb-look")||"{}");if(/^(blau|petrol|pflaume)$/.test(l.accent||""))document.documentElement.setAttribute("data-accent",l.accent);if(l.theme==="light"||l.theme==="dark")document.documentElement.setAttribute("data-theme",l.theme);}catch(e){}
+// Farbschema und Design vor dem ersten Zeichnen setzen (verhindert Aufblitzen)
+function kbMeta(bn){try{var m=document.querySelectorAll('meta[name="theme-color"]');if(m.length>1){m[0].content=bn?"#E8EDE7":"#F5F4F1";m[1].content=bn?"#0F1E2C":"#0C0C0E";}}catch(e){}}
+try{var l=JSON.parse(localStorage.getItem("kb-look")||"{}"),r=document.documentElement;if(l.design==="banknote"){r.setAttribute("data-design","banknote");kbMeta(true);}else if(/^(blau|petrol|pflaume)$/.test(l.accent||""))r.setAttribute("data-accent",l.accent);if(l.theme==="light"||l.theme==="dark")r.setAttribute("data-theme",l.theme);}catch(e){}
