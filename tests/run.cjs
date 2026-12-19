@@ -1167,6 +1167,39 @@ async function addEntry({amount, merchant, cat, card}){
     await page.reload(); await page.waitForTimeout(700);
     ok(!(await page.$('#intro')), 'abgeschaltet, aber noch da');
   });
+  await test('Yuh-CSV: Wechsel lernt den Kurs, CHF-Zahlung im CHF-Konto, per PDF Bekanntes und zweiter Export werden nicht doppelt gebucht', async () => {
+    await fresh();
+    const d = today(), ddmm = s => s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
+    await page.evaluate(async d => { const pr = clean(S.profile);
+      pr.cards = [{id:'g', name:'Giro', kind:'debit', color:2, last4:'', startBalance:100000, startDate:addDays(d, -5)}, {id:'y', name:'Yuh', kind:'debit', color:5, last4:'', ibanLast4:'9999', startBalance:0, startDate:addDays(d, -5)}, {id:'yc', name:'Yuh', kind:'debit', color:5, last4:'', ibanLast4:'9999', currency:'CHF', parentId:'y', startBalance:0, startDate:addDays(d, -5)}];
+      pr.bankMap = {'yuh:-:9999':'y'}; await saveProfile(pr);
+      await putEntries([{id:'t1', type:'transfer', amount:50000, date:d, cardId:'g', toCardId:'y', source:'bank', bank:'yuh', bankKeys:['bank:yuh:yuh-111'], createdAt:new Date().toISOString()}]); render(); }, d);
+    const H = 'DATE;ACTIVITY TYPE;ACTIVITY NAME;DEBIT;DEBIT CURRENCY;CREDIT;CREDIT CURRENCY;CARD NUMBER;LOCALITY;RECIPIENT;SENDER;FEES/COMMISSION;BUY/SELL;QUANTITY;ASSET;PRICE PER UNIT\n';
+    const L = [
+      ddmm(d) + ';PAYMENT_TRANSACTION_IN;"""Überweisung von Muster  Max""";;;500.00;EUR;;;;"""Muster  Max""";0;;;;',
+      ddmm(d) + ';REWARD_RECEIVED;"""Bonus für Ersteinzahlung""";;;;;;;;;;;250;SWQ;',
+      ddmm(d) + ';CURRENCY_EXCHANGE;"""Währungswechsel""";-200.00;EUR;186.00;CHF;;;;;0;;;;',
+      ddmm(d) + ';CARD_TRANSACTION_OUT;"""Coop Test""";-12.40;CHF;;;**** 1111;"""Zuerich, CH""";"""Coop Test""";;0.0;;;;',
+      ddmm(d) + ';CARD_TRANSACTION_OUT;"""Tankstelle Test""";-42.00;EUR;;;**** 1111;"""Linz, AT""";"""Tankstelle Test""";;0.0;;;;'];
+    const csv = H + L.join('\n') + '\n';
+    const importCsv = async (text, name) => {
+      await page.setInputFiles('#bankInput', {name, mimeType:'text/csv', buffer:Buffer.from(text, 'utf8')});
+      for (let i = 0; i < 40 && !(await page.$('#bk-go')) && /Lese \d/.test(await page.evaluate(() => { const b = document.getElementById('sheetBody'); return b && !document.getElementById('sheet').hidden ? b.innerText : 'Lese 0'; })); i++) await page.waitForTimeout(300);
+    };
+    await importCsv(csv, 'Aktivitaeten_1.CSV');
+    const rev = (await page.evaluate(() => document.getElementById('sheetBody').innerText + ' ' + [...document.querySelectorAll('#sheetBody input.name')].map(i => i.value).join(' '))).replace(/\s+/g, ' ');
+    ok(/Coop Test/.test(rev) && /Tankstelle Test/.test(rev) && /CHF\s?12,40/.test(rev) && /= CHF\s?186,00/.test(rev) && /Yuh EUR → Yuh CHF/.test(rev) && !/Muster/.test(rev) && !/Bonus/.test(rev), 'Vorschau: ' + rev.slice(0, 500));
+    await page.evaluate(() => document.querySelectorAll('[id^="bk-cat-"]').forEach(s => { s.value = s.options[1].value; s.dispatchEvent(new Event('change', {bubbles:true})); }));
+    await page.click('#bk-go'); await page.waitForTimeout(600);
+    const r = await page.evaluate(() => { const l = allEntries(); const fx = l.find(e => e.type === 'transfer' && e.cardId === 'y' && e.toCardId === 'yc'), coop = l.find(e => e.merchant === 'Coop Test'), tank = l.find(e => e.merchant === 'Tankstelle Test');
+      return {n:l.length, fx:fx && [fx.amount, fx.fxTo], rate:rateAt('CHF', today()), coop:coop && [coop.cardId, coop.amount, coop.fxFrom], tank:tank && [tank.cardId, tank.amount], yc:cardBalance(cardById('yc'))}; });
+    ok(r.n === 4 && r.fx && r.fx[0] === 20000 && r.fx[1].cur === 'CHF' && r.fx[1].amount === 18600, 'Wechsel: ' + JSON.stringify(r));
+    ok(Math.abs(r.rate - 200 / 186) < 0.0001 && r.coop[0] === 'yc' && r.coop[1] === 1333 && r.coop[2].amount === 1240 && r.tank[0] === 'y' && r.tank[1] === 4200 && r.yc === 17360, 'Buchungen: ' + JSON.stringify(r));
+    await importCsv(csv.replace('Tankstelle Test""";-42.00', 'Tankstelle Test""";-42.00') + ddmm(d) + ';CARD_TRANSACTION_OUT;"""Bäckerei Test""";-3.50;EUR;;;**** 1111;"""Linz, AT""";"""Bäckerei Test""";;0.0;;;;\n', 'Aktivitaeten_2.CSV');
+    const rev2 = (await page.evaluate(() => document.getElementById('sheetBody').innerText + ' ' + [...document.querySelectorAll('#sheetBody input.name')].map(i => i.value).join(' '))).replace(/\s+/g, ' ');
+    ok(/Bäckerei Test/.test(rev2) && !/Coop Test|Tankstelle Test|Währungswechsel/.test(rev2), 'zweiter Export: ' + rev2.slice(0, 300));
+    await closeSheet();
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);

@@ -5,12 +5,42 @@ const CAN_DIR = 'webkitdirectory' in HTMLInputElement.prototype;
 function pickBankFiles(dir){ const i = $(dir ? '#bankDirInput' : '#bankInput'); i.value = ''; i.click(); }
 function pickBank(){
   if (!CAN_DIR) return pickBankFiles(false);
-  openSheet('Bank-PDFs importieren',
-    '<button class="btn primary" id="bk-dir">' + ICON.bank + 'Ganzen Ordner wählen</button><button class="btn" id="bk-files">Einzelne PDFs wählen</button>' +
-    '<p class="note" style="margin:0">Tipp: Bank-PDFs immer in denselben Ordner sichern, z. B. Dateien → Auf meinem iPhone → Kassabuch-Bank. Bereits importierte PDFs werden übersprungen, du kannst den Ordner also jedes Mal komplett wählen.</p>',
+  openSheet('Bank-Dateien importieren',
+    '<button class="btn primary" id="bk-dir">' + ICON.bank + 'Ganzen Ordner wählen</button><button class="btn" id="bk-files">Einzelne Dateien wählen</button>' +
+    '<p class="note" style="margin:0">Tipp: Bank-PDFs immer in denselben Ordner sichern, z. B. Dateien → Auf meinem iPhone → Kassabuch-Bank. Bereits importierte PDFs werden übersprungen, du kannst den Ordner also jedes Mal komplett wählen.</p>' +
+    '<p class="note" style="margin:0">Yuh: Den Aktivitäten-Export (CSV) einfach mit auswählen. Am besten einmal pro Woche den ganzen laufenden Monat. Was schon drin ist, erkennt Mike und bucht es nicht doppelt.</p>',
     root => { $('#bk-dir', root).onclick = () => { closeSheet(); pickBankFiles(true); }; $('#bk-files', root).onclick = () => { closeSheet(); pickBankFiles(false); }; });
 }
 const aliasKey = s => normMerchant(s) || String(s || '').toLowerCase().trim();
+/* ---------- Yuh-CSV: Konto je Währung, Kurse aus den Wechseln der Datei, schon bekannte Buchungen (z. B. per PDF) erkennen ---------- */
+function yuhPocket(cur){ const b = bankCard('yuh'); if (!b) return ''; const c = cardById(b); if (cardCur(c) === cur) return b; const s = curSibling(b, cur); return s ? s.id : ''; }
+function yuhIds(){ const b = bankCard('yuh'); if (!b) return new Set(); const c = cardById(b), base = isPocket(c) ? cardById(c.parentId) : c; return new Set([base.id].concat(pocketsOf(base.id).map(x => x.id))); }
+function csvKnown(p, used){
+  const ids = yuhIds(); if (!ids.size) return false;
+  const e = allEntries().find(e => !used.has(e.id) && e.amount === p.amount && Math.abs(dayDiff(e.date, p.date)) <= 2 && (e.bankKeys || []).some(k => k.startsWith('bank:yuh:') && !k.startsWith('bank:yuh:csv-')) &&
+    (p.type === 'income' ? ids.has(e.type === 'transfer' ? e.toCardId : e.cardId) && (e.type === 'income' || e.type === 'transfer') : ids.has(e.cardId) && e.type !== 'income'));
+  if (e) used.add(e.id);
+  return !!e;
+}
+function yuhCsvRows(mod, text){
+  if (!mod.isYuhCsv(text)) return {rows:[], failed:[], error:'CSV-Format nicht erkannt (bisher nur der Aktivitäten-Export von Yuh)'};
+  const res = mod.parseYuhCsv(text); if (!res.ok) return {rows:[], failed:[], error:res.error};
+  const fileRates = [];
+  for (const p of res.rows) if (p.kind === 'fx') { if (p.fromCur === 'EUR') fileRates.push({cur:p.toCur, date:p.date, eur:p.fromAmt / p.toAmt}); else if (p.toCur === 'EUR') fileRates.push({cur:p.fromCur, date:p.date, eur:p.toAmt / p.fromAmt}); }
+  const conv = (amt, cur, date) => { if (cur === 'EUR') return amt; const fr = fileRates.filter(r => r.cur === cur && r.date <= date).sort((a, b) => b.date.localeCompare(a.date))[0]; return fr ? Math.round(amt * fr.eur) : toEur(amt, cur, date); };
+  const rows = [], failed = [];
+  for (const p of res.rows) {
+    if (p.kind === 'fx') {
+      if (p.fromCur === 'EUR') Object.assign(p, {amount:p.fromAmt, fxTo:{cur:p.toCur, amount:p.toAmt}, learn:{cur:p.toCur, eur:p.fromAmt / p.toAmt}});
+      else if (p.toCur === 'EUR') Object.assign(p, {amount:p.toAmt, fxFrom:{cur:p.fromCur, amount:p.fromAmt}, learn:{cur:p.fromCur, eur:p.toAmt / p.fromAmt}});
+      else { const eur = conv(p.fromAmt, p.fromCur, p.date); if (eur == null) { failed.push('Wechsel ' + p.fromCur + ' → ' + p.toCur + ' am ' + p.date + ': kein Kurs bekannt'); continue; } Object.assign(p, {amount:eur, fxFrom:{cur:p.fromCur, amount:p.fromAmt}, fxTo:{cur:p.toCur, amount:p.toAmt}}); }
+      p.cur = 'EUR'; rows.push(p); continue;
+    }
+    if (p.cur !== 'EUR') { const eur = conv(p.amount, p.cur, p.date); if (eur == null) { failed.push(p.merchant + ' (' + p.cur + ') am ' + p.date + ': noch kein Kurs bekannt'); continue; } p.fxAcct = {cur:p.cur, amount:p.amount}; p.amount = eur; }
+    rows.push(p);
+  }
+  return {rows, failed};
+}
 /* Karte, die für eine Bank schon zugeordnet ist (eindeutig) */
 function bankCard(bank){
   const n = {}, add = (id, w) => { if (id && cardById(id) && !isInactive(cardById(id))) n[id] = (n[id] || 0) + w; };
@@ -30,6 +60,7 @@ function sourceCard(p){
   const mk = p.bank + ':' + (p.cardLast4 || p.cardCode || '-') + ':' + (p.ibanLast4 || '-') + (p.cur && p.cur !== 'EUR' ? ':' + p.cur : '');
   const ok = id => id && cardById(id);
   if (ok(S.profile.bankMap[mk])) return {id:S.profile.bankMap[mk], mk};
+  if (p.csv) { const y = yuhPocket(p.cur || 'EUR'); if (y) return {id:y, mk}; }
   if (p.cardLast4) { const cs = S.profile.cards.filter(c => c.last4 === p.cardLast4), c = cs.find(c => cardCur(c) === (p.cur || 'EUR')) || (!p.cur || p.cur === 'EUR' ? cs[0] : null); if (c) return {id:c.id, mk}; }
   if (p.ibanLast4) {
     const pc = p.cur || 'EUR', cs = S.profile.cards.filter(c => c.ibanLast4 && c.ibanLast4.toUpperCase() === p.ibanLast4 && (!p.cardLast4 || !c.last4));
@@ -49,16 +80,17 @@ function counterCard(p){
 function srcLabel(p){ return p.bankName + (p.cardLast4 ? ' · Karte ••' + p.cardLast4 : p.cardCode ? ' · Karte ' + p.cardCode : '') + (p.ibanLast4 ? ' · Konto …' + p.ibanLast4 : ''); }
 async function onBankFiles(files){
   /* Schon verarbeitete PDFs (Name + Größe) ohne erneutes Lesen überspringen – nur wenn die Buchung fertig importiert oder bewusst ignoriert ist */
+  const csvs = files.filter(f => /\.csv$/i.test(f.name) || f.type === 'text/csv');
   files = files.filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
-  if (!files.length) { toast('Keine PDFs gefunden.'); return; }
+  if (!files.length && !csvs.length) { toast('Keine PDFs oder CSV-Dateien gefunden.'); return; }
   const sig = f => f.name + '|' + f.size;
   let seen = {}; try { seen = (await kvGet('bankFiles')) || {}; } catch (_) {}
   const done = new Set(S.profile.ignoredImports || []);
   for (const e of allEntries()) if (!e.pending) for (const k of (e.bankKeys || [])) done.add(k);
   const total = files.length; files = files.filter(f => !done.has(seen[sig(f)]));
   const pre = total - files.length;
-  if (!files.length) { toast('Keine neuen PDFs. ' + pre + ' schon importiert.'); return; }
-  openSheet('Bank-PDFs lesen', '<div class="status"><span class="spinner" aria-hidden="true"></span><div><strong id="bk-st">Lese 0 von ' + files.length + ' …</strong><div class="note">Passiert nur auf diesem iPhone.</div></div></div>');
+  if (!files.length && !csvs.length) { toast('Keine neuen PDFs. ' + pre + ' schon importiert.'); return; }
+  openSheet('Bank-Dateien lesen', '<div class="status"><span class="spinner" aria-hidden="true"></span><div><strong id="bk-st">Lese 0 von ' + (files.length + csvs.length) + ' …</strong><div class="note">Passiert nur auf diesem iPhone.</div></div></div>');
   let mod;
   try { mod = await import(new URL('bank.js', document.baseURI).href); } catch (e) { openSheet('Bank-PDFs', '<div class="panel"><h3>Leser nicht geladen</h3><p class="note" style="margin:0">Beim ersten Mal braucht der PDF-Leser Internet. Verbindung prüfen und erneut versuchen.</p></div>'); return; }
   const parsed = [], failed = [];
@@ -71,11 +103,15 @@ async function onBankFiles(files){
       if (r.ok) { parsed.push(r); seen[sig(files[i])] = 'bank:' + r.bank + ':' + r.id; } else failed.push(files[i].name + ': ' + r.error);
     } catch (e) { failed.push(files[i].name + ': nicht lesbar'); }
   }
+  for (const f of csvs) {
+    try { const res = yuhCsvRows(mod, await f.text()); if (res.error) failed.push(f.name + ': ' + res.error); parsed.push(...res.rows); failed.push(...res.failed.map(x => f.name + ': ' + x)); }
+    catch (e) { failed.push(f.name + ': nicht lesbar'); }
+  }
   try { const ks = Object.keys(seen); if (ks.length > 4000) for (const k of ks.slice(0, ks.length - 4000)) delete seen[k]; await kvSet('bankFiles', seen); } catch (_) {}
   const known = new Map();
   for (const e of allEntries()) for (const k of (e.bankKeys || [])) known.set(k, e);
   const ignored = new Set(S.profile.ignoredImports || []);
-  const rows = []; let skipped = pre;
+  const rows = [], csvUsed = new Set(); let skipped = pre;
   for (const p of parsed.sort((a, b) => a.date.localeCompare(b.date))) {
     const key = 'bank:' + p.bank + ':' + p.id;
     if (ignored.has(key)) { skipped++; continue; }
@@ -86,6 +122,13 @@ async function onBankFiles(files){
       continue;
     }
     if (rows.some(r => r.key === key)) { skipped++; continue; }
+    if (p.csv && csvKnown(p, csvUsed)) { skipped++; continue; }
+    if (p.kind === 'fx') {   // Währungswechsel: von der Yuh-Währung in die andere
+      const from = yuhPocket(p.fromCur), to = yuhPocket(p.toCur);
+      if (!from || !to) { failed.push('Wechsel ' + p.fromCur + ' → ' + p.toCur + ' am ' + p.date + ': bei Yuh fehlt das Konto in ' + (!from ? p.fromCur : p.toCur) + ' (Konten → Yuh → + Währung)'); continue; }
+      rows.push({p, key, mk:'yuh:fx:' + p.fromCur, cardId:from, cc:to, name:p.merchant, catId:'', use:true, action:'new', fx:true});
+      continue;
+    }
     const sc = sourceCard(p), kc = p.kind === 'transfer' ? counterCard(p) : '';
     /* Gegenkonto unbekannt, aber eigene Bank im Text: als Umbuchung vorschlagen, unten änderbar */
     const guess = p.kind === 'transfer' && !kc ? ownBankTarget(p) : '';
@@ -101,6 +144,7 @@ async function onBankFiles(files){
 function bankResolve(r){
   const p = r.p;
   if (r.action === 'update') return r;
+  if (r.fx) { r.type = 'transfer'; r.from = r.cardId; r.to = r.cc; r.action = 'new'; r.target = null; r.pairOf = null; return r; }
   const own = (p.kind === 'transfer' || topupTarget(p)) && r.cc;
   r.type = own ? 'transfer' : p.type;
   r.from = own ? (p.type === 'expense' ? r.cardId : r.cc) : '';
@@ -124,6 +168,10 @@ function bankMatch(rows){
       if (x) { r.action = 'merge'; r.target = x; usedTargets.add(x.id); }
       return;
     }
+    if (p.kind === 'transfer' && r.cardId) {   // Gegenseite schon als Umbuchung erfasst (z. B. aus dem PDF der anderen Bank)
+      const t = allEntries().find(e => e.type === 'transfer' && !usedTargets.has(e.id) && e.amount === p.amount && Math.abs(dayDiff(e.date, p.date)) <= 3 && (p.type === 'income' ? e.toCardId === r.cardId : e.cardId === r.cardId) && !(e.bankKeys || []).some(k => k.startsWith('bank:' + p.bank + ':')));
+      if (t) { r.action = 'merge'; r.target = t; usedTargets.add(t.id); return; }
+    }
     const cands = allEntries().filter(e => e.type === r.type && e.amount === p.amount && validISO(e.date) && Math.abs(dayDiff(e.date, p.date)) <= 3 && !(e.bankKeys && e.bankKeys.length) && !usedTargets.has(e.id));
     cands.sort((a, b) => ((b.cardId === r.cardId) - (a.cardId === r.cardId)) || Math.abs(dayDiff(a.date, p.date)) - Math.abs(dayDiff(b.date, p.date)));
     if (cands[0]) { r.action = 'merge'; r.target = cands[0]; usedTargets.add(cands[0].id); }
@@ -139,11 +187,13 @@ function renderBankReview(rows, skipped, failed){
   const label = r => r.action === 'update' ? '<span class="chip info">aktualisiert</span>' : r.action === 'merge' ? '<span class="chip ok">ergänzt ' + esc(r.target.merchant || (r.target.type === 'transfer' ? 'Umbuchung' : catById(r.target.catId).name)) + '</span>' : r.action === 'pair' ? '<span class="chip ok">Gegenbuchung</span>' : r.type === 'transfer' ? '<span class="chip info">Umbuchung</span>' : '<span class="chip info">neu</span>';
   const rowHTML = (r, i) => {
     const p = r.p, inc = r.type === 'income', tr = r.type === 'transfer';
-    const cardTxt = tr ? ((cardById(r.from) || {}).name || '?') + ' → ' + ((cardById(r.to) || {}).name || '?') : srcLabel(p);
+    const cn = id => { const c = cardById(id); return c ? c.name + (isPocket(c) || (pocketsOf(c.id).length && cardCur(c) === 'EUR') ? ' ' + cardCur(c) : '') : '?'; };
+    const cardTxt = tr ? cn(r.from) + ' → ' + cn(r.to) : srcLabel(p);
+    const orig = p.fxAcct ? fmtCur(p.fxAcct.amount, p.fxAcct.cur) : p.fxTo ? '= ' + fmtCur(p.fxTo.amount, p.fxTo.cur) : p.fxFrom ? fmtCur(p.fxFrom.amount, p.fxFrom.cur) : '';
     return '<div class="irow' + (r.use ? '' : ' off') + '" data-i="' + i + '"><input type="checkbox" id="bk-use-' + i + '"' + (r.use ? ' checked' : '') + ' aria-label="Übernehmen">' +
       (r.action === 'new' && !tr ? '<input class="input name" id="bk-n-' + i + '" value="' + esc(r.name) + '" aria-label="Name">' : '<span class="row-title" style="grid-column:2/3">' + esc(tr ? (p.reference || 'Umbuchung') : r.name) + '</span>') +
       '<span class="row-amt ' + (inc ? 'pos' : tr ? 'muted' : '') + '">' + (inc ? '+ ' : tr ? '' : '− ') + money(p.amount) + '</span>' +
-      '<span class="meta">' + label(r) + (p.refund && inc ? '<span class="chip info">Erstattung</span>' : '') + (p.pending ? '<span class="chip warn">vorgemerkt</span>' : '') + '<span>' + esc(DAY.format(parseISO(p.date))) + (p.time ? ' ' + esc(p.time) : '') + ' · ' + esc(cardTxt) + '</span>' + (p.fx && p.fx.original ? '<span>' + esc(p.fx.original) + (p.fx.markup ? ', Aufschlag ' + esc(String(p.fx.markup).replace('.', ',')) + ' %' : '') + '</span>' : '') + '</span>' +
+      '<span class="meta">' + label(r) + (p.refund && inc ? '<span class="chip info">Erstattung</span>' : '') + (p.pending ? '<span class="chip warn">vorgemerkt</span>' : '') + '<span>' + esc(DAY.format(parseISO(p.date))) + (p.time ? ' ' + esc(p.time) : '') + ' · ' + esc(cardTxt) + '</span>' + (orig ? '<span>' + esc(orig) + '</span>' : '') + (p.fx && p.fx.original ? '<span>' + esc(p.fx.original) + (p.fx.markup ? ', Aufschlag ' + esc(String(p.fx.markup).replace('.', ',')) + ' %' : '') + '</span>' : '') + '</span>' +
       (r.action === 'new' && !tr ? '<select class="input" id="bk-cat-' + i + '" aria-label="Kategorie"><option value="">Kategorie wählen …</option>' + catOptions(r.type, r.catId) + '</select>' : '') + '</div>';
   };
   openSheet('Bank-PDFs importieren',
@@ -210,6 +260,9 @@ function renderBankReview(rows, skipped, failed){
           if (r.type === 'transfer') e.toCardId = r.to; else e.persons = personsFor(e.merchant);
           if (p.fx) e.fx = p.fx; if (p.time) e.time = p.time;
           if (p.fxAcct) { if (r.type !== 'transfer' || e.cardId === r.cardId) e.fxFrom = p.fxAcct; else e.fxTo = p.fxAcct; }
+          if (p.fxFrom) e.fxFrom = p.fxFrom; if (p.fxTo) e.fxTo = p.fxTo;
+          if (p.learn) addRate(pr, p.learn.cur, p.date, p.learn.eur, 'umbuchung');
+          if (p.refund && r.type === 'income') e.refund = true;
           r.newId = e.id; put(e);
           if (r.type !== 'transfer' && (p.merchantRaw || p.merchant)) pr.merchantAlias[aliasKey(p.merchantRaw || p.merchant)] = {name:shortMerchant(r.name), catId:r.catId};
         }

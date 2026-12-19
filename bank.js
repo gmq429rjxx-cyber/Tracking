@@ -248,3 +248,50 @@ function revolutTransfer(lines){
     merchant:name, merchantRaw:name, reference:val(lines, 'Verwendungszweck') || '', cardLast4:'', cardCode:'', ibanLast4:ibanLast4(lines),
     pending:!/Abgeschlossen/i.test(val(lines, 'Status') || 'Abgeschlossen'), kind:'transfer', counterpartyIbanLast4:ibanIn(acct)};
 }
+
+/* ---------- Yuh: Aktivitäten-Export als CSV (Semikolon, Datum TT/MM/JJJJ). Eine Datei = viele Buchungen, ohne Buchungsnummer ----------
+   Kennung je Zeile aus Datum, Art, Beträgen und Namen; gleiche Zeilen am selben Tag werden durchnummeriert. So erkennt ein späterer
+   Export, der sich mit dem letzten überschneidet, die schon importierten Zeilen wieder. Bonus-Punkte und Wertpapiere sind kein Geld: übersprungen. */
+function csvRows(text){
+  const out = []; let row = [], f = '', q = false;
+  const s = String(text || '').replace(/^\uFEFF/, '');
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (q) { if (c === '"') { if (s[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; continue; }
+    if (c === '"') q = true; else if (c === ';') { row.push(f); f = ''; } else if (c === '\n' || c === '\r') { if (c === '\r' && s[i + 1] === '\n') i++; row.push(f); f = ''; if (row.some(x => x.trim())) out.push(row); row = []; } else f += c;
+  }
+  row.push(f); if (row.some(x => x.trim())) out.push(row);
+  return out;
+}
+export function isYuhCsv(text){ return /^\uFEFF?"?DATE"?;"?ACTIVITY TYPE"?;"?ACTIVITY NAME"?;"?DEBIT"?/i.test(String(text || '')); }
+export function parseYuhCsv(text){
+  const rows = csvRows(text); if (!rows.length) return {ok:false, error:'Datei leer'};
+  const head = rows[0].map(h => h.trim().toUpperCase()), ix = n => head.indexOf(n);
+  const need = ['DATE', 'ACTIVITY TYPE', 'DEBIT', 'DEBIT CURRENCY', 'CREDIT', 'CREDIT CURRENCY'];
+  if (need.some(n => ix(n) < 0)) return {ok:false, error:'Yuh-CSV: Spalten fehlen'};
+  const g = (r, n) => { const i = ix(n); return i < 0 ? '' : String(r[i] || '').replace(/^"+|"+$/g, '').replace(/\s+/g, ' ').trim(); };
+  const num = s => { const t = String(s || '').replace(/['’\s]/g, ''); if (!t) return null; const v = Math.round(Math.abs(parseFloat(t)) * 100); return isFinite(v) ? v : null; };
+  const out = [], seen = {}; let skipped = 0;
+  for (const r of rows.slice(1)) {
+    const dm = g(r, 'DATE').match(/^(\d{1,2})[/.](\d{1,2})[/.](\d{4})$/);
+    const type = g(r, 'ACTIVITY TYPE').toUpperCase(), name = g(r, 'ACTIVITY NAME');
+    const deb = num(g(r, 'DEBIT')), dCur = g(r, 'DEBIT CURRENCY').toUpperCase(), cre = num(g(r, 'CREDIT')), cCur = g(r, 'CREDIT CURRENCY').toUpperCase();
+    const hasD = deb != null && deb > 0 && /^[A-Z]{3}$/.test(dCur), hasC = cre != null && cre > 0 && /^[A-Z]{3}$/.test(cCur);
+    if (!dm || (!hasD && !hasC) || g(r, 'ASSET') || g(r, 'BUY/SELL')) { skipped++; continue; }
+    const date = dm[3] + '-' + dm[2].padStart(2, '0') + '-' + dm[1].padStart(2, '0');
+    const card = (g(r, 'CARD NUMBER').match(/(\d{4})\s*$/) || [])[1] || '';
+    const recip = g(r, 'RECIPIENT'), send = g(r, 'SENDER');
+    const base = [date, type, hasD ? deb + dCur : '', hasC ? cre + cCur : '', name, g(r, 'LOCALITY')].join('|').toLowerCase();
+    const n = seen[base] = (seen[base] || 0) + 1;
+    const p = {ok:true, bank:'yuh', bankName:'Yuh', csv:true, id:'csv-' + hash(base) + '-' + n, date, pending:false, cardLast4:'', cardCode:'', ibanLast4:'', reference:name};
+    if (hasD && hasC && dCur !== cCur) {   // Währungswechsel innerhalb von Yuh
+      out.push(Object.assign(p, {kind:'fx', type:'transfer', amount:deb, cur:dCur, fromCur:dCur, fromAmt:deb, toCur:cCur, toAmt:cre, merchant:'Wechsel ' + dCur + ' → ' + cCur, merchantRaw:name}));
+      continue;
+    }
+    const credit = !hasD, isCard = /^CARD_/.test(type), isPay = /^PAYMENT_/.test(type);
+    const who = isPay ? (credit ? send : recip) || name.replace(/^Überweisung (von|an)\s+/i, '') : name || recip;
+    out.push(Object.assign(p, {kind:isCard ? 'card' : isPay ? 'transfer' : 'other', type:credit ? 'income' : 'expense', amount:credit ? cre : deb, cur:credit ? cCur : dCur,
+      merchant:who, merchantRaw:who, cardLast4:isCard ? card : '', refund:isCard && credit, counterpartyIbanLast4:''}));
+  }
+  return {ok:true, rows:out, skipped};
+}
