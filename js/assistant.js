@@ -211,7 +211,8 @@ function openAssistant(say, ask){
           if (!preview(log, q)) log.insertAdjacentHTML('beforeend', '<div class="msg ai">Ich finde keinen Betrag. Schreib z. B. „45 Tanken gestern“.</div>'); inp.value = ''; };
         $('#mkForm', root).addEventListener('submit', ev => { ev.preventDefault(); go(); });
         inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); go(); } });
-        if (say) setTimeout(() => inp.focus(), 250); });
+        if (say) setTimeout(() => inp.focus(), 250);
+        if (ask) setTimeout(() => { inp.value = ask; go(); }, 50); });
     return;
   }
   const shown = aiLog;

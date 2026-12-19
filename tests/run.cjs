@@ -41,6 +41,7 @@ async function fresh(opts = {}){
       return r.fulfill({status:200, contentType:'application/json', headers:{'access-control-allow-origin':'*'}, body:JSON.stringify({id:'x', type:'message', role:'assistant', model:'test', stop_reason:'end_turn', usage:{input_tokens:1, output_tokens:1}, content:[{type:'text', text:JSON.stringify(scanReply || FAKE_SCAN)}]})}); });
   }
   page = await ctx.newPage(); page.setDefaultTimeout(5000); page.on('pageerror', e => pageErrors.push(String(e)));
+  if (!opts.intro) await page.addInitScript(() => { try { localStorage.setItem('kb-intro', 'off'); } catch (_) {} });
   if (wk) {
     await page.emulateMedia({colorScheme:copt.colorScheme});
     await page.goto(base + 'version.json');
@@ -1147,6 +1148,24 @@ async function addEntry({amount, merchant, cat, card}){
     ok(await page.evaluate(() => !document.querySelector('#view [data-act="inbox"]') && !/Diese Woche|Letzte Einträge|Budgets im Blick/.test(document.querySelector('#view').innerText) && !!document.querySelector('#view [data-act="scan"], #view [data-act="scan-info"]') && !!document.querySelector('#view [data-act="bank"]')), 'Übersicht nicht aufgeräumt');
     await page.click('.gl-day[data-day="' + d1 + '"]'); await page.waitForTimeout(500);
     ok(await page.evaluate(d => S.tab === 'eintraege' && S.eMode === 'cal' && S.eDay === d, d1), 'Kalender nicht geöffnet');
+  });
+  await test('Startseite: Mike fragt beim Öffnen, Chips führen weiter, Senden geht in den Chat, abschaltbar', async () => {
+    await fresh({intro:true});
+    await seed(`(p, es) => { p.totalBudget = 31000; }`);
+    await page.reload(); await page.waitForTimeout(700);
+    ok(await page.isVisible('#intro') && /Was tragen wir heute ein\?/.test(await page.innerText('#intro')) && /Heute frei/.test(await page.innerText('#intro')), 'Startseite fehlt');
+    await page.click('#intro [data-act="add"]'); await page.waitForTimeout(300);
+    ok(!(await page.$('#intro')) && await page.isVisible('#f-amount'), 'Selbst eintragen öffnet kein Formular');
+    await closeSheet(); await page.reload(); await page.waitForTimeout(700);
+    await page.click('#intro .intro-x'); await page.waitForTimeout(200);
+    ok(!(await page.$('#intro')) && /Monat auf einen Blick|Dezember|Januar|\d{4}/.test(await page.innerText('#view')), 'Schließen zeigt keine Übersicht');
+    await page.reload(); await page.waitForTimeout(700);
+    await page.fill('#introIn', '23,40 Billa'); await page.press('#introIn', 'Enter'); await page.waitForTimeout(400);
+    ok(!(await page.$('#intro')) && /23,40 Billa/.test(await page.innerText('#sheet')) && !!(await page.$('#sheet [data-mk-book]')), 'Senden landet nicht im Chat');
+    await closeSheet(); await page.evaluate(() => openSettings()); await page.waitForTimeout(300);
+    await page.click('#s-intro'); await page.waitForTimeout(100);
+    await page.reload(); await page.waitForTimeout(700);
+    ok(!(await page.$('#intro')), 'abgeschaltet, aber noch da');
   });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));

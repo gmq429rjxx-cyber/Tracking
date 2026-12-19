@@ -609,3 +609,27 @@ body{background:radial-gradient(80% 460px at 50% 0,var(--glow),transparent 100%)
 .hero.flat .sumcard .kv.split{background:none;box-shadow:none;border:0;border-radius:0}
 .hero.center .sumcard .hero-foot{margin:0;padding:10px 14px 12px;border-top:1px solid var(--line)}
 [data-design="cockpit"] .sumcard{border:1px solid var(--line);box-shadow:none}
+/* Startseite mit Mike */
+#intro{position:fixed;inset:0;z-index:45;display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top)) 18px calc(16px + env(safe-area-inset-bottom));
+  background:radial-gradient(120% 60% at 50% 30%,color-mix(in srgb,#C9773F 13%,transparent),transparent 65%),var(--bg);overflow:auto;overscroll-behavior:contain}
+@media (prefers-reduced-motion: no-preference){#intro{animation:intro-in .28s ease-out}.intro-mid>*{animation:intro-up .45s cubic-bezier(.2,.8,.2,1) both}.intro-mid>:nth-child(2){animation-delay:.04s}.intro-mid>:nth-child(3){animation-delay:.08s}.intro-mid>:nth-child(4),.intro-mid>:nth-child(5){animation-delay:.12s}}
+@keyframes intro-in{from{opacity:0}}
+@keyframes intro-up{from{opacity:0;transform:translateY(10px)}}
+body.intro-open{overflow:hidden}
+#intro:focus{outline:none}
+.intro-x{align-self:flex-end;flex:none}
+.intro-mid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;padding:12px 0 24px}
+.intro-mid .mike{width:96px;height:96px;margin-bottom:10px}
+.intro-hi{margin:0;font-size:22px;color:var(--muted);font-family:var(--f-display);font-weight:600}
+#intro h1{margin:0;font-family:var(--f-display);font-size:27px;line-height:1.15;font-weight:700;letter-spacing:-.01em;max-width:20ch;text-wrap:balance}
+.intro-free{margin:6px 0 0;font-size:15px;color:var(--muted)}
+.intro-free b{color:var(--fg);font-variant-numeric:tabular-nums}
+.intro-chips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:100%;max-width:360px;margin-top:22px}
+.intro-chip{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 12px;border-radius:16px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font:inherit;font-size:15px;font-weight:600;box-shadow:var(--shadow);cursor:pointer}
+.intro-chip svg{width:20px;height:20px;flex:none;color:var(--muted)}
+.intro-chip:active{transform:scale(.97)}
+.intro-chip:focus-visible,.intro-x:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.intro-form{flex:none;width:100%;max-width:560px;margin:0 auto;box-sizing:border-box}
+[data-design="cockpit"] #intro{background:var(--bg)}
+[data-design="cockpit"] .intro-chip{border-radius:10px;box-shadow:none}
+[data-design="cockpit"] .intro-chip svg{color:var(--cy)}

@@ -542,3 +542,43 @@ function openMikeWins(){
     '<p class="note">Alles wird auf dem iPhone aus euren Buchungen gerechnet. Ein Erfolg kann auch wieder verfallen, z. B. wenn die Serie reißt.</p>');
   render();
 }
+
+/* ---------- Startseite: Mike fragt zuerst, was eingetragen wird. Schließen führt in die Übersicht ---------- */
+const introOn = () => { try { return localStorage.getItem('kb-intro') !== 'off'; } catch (_) { return true; } };
+let introHiddenAt = 0;
+function introGreeting(){ const h = new Date().getHours(); return h < 5 ? 'Noch wach?' : h < 11 ? 'Guten Morgen.' : h < 17 ? 'Servus.' : h < 22 ? 'Guten Abend.' : 'Noch wach?'; }
+function showIntro(){
+  if (!S.ready || S.mode !== 'local' || !introOn() || $('#intro') || !$('#sheet').hidden) return;
+  const k = mkey(today()), tb = totalBudget(k);
+  let free = '';
+  if (tb) {
+    const t = today(), list = entriesIn(k), remDays = dim(k) - parseISO(t).getDate() + 1, db = dailyBase(k);
+    const perDay = Math.floor((db.budget - db.spent(list.filter(e => e.date < t)) - db.due) / remDays), left = perDay - db.spent(list.filter(e => e.date === t));
+    if (perDay > 0) free = '<p class="intro-free">' + (left >= 0 ? 'Heute frei: <b>' + esc(money0(left)) + '</b>' : 'Heute <b class="badtxt">' + esc(money0(-left)) + '</b> drüber') + '</p>';
+  }
+  const chip = (attrs, icon, label) => '<button type="button" class="intro-chip" ' + attrs + '>' + icon + '<span>' + label + '</span></button>';
+  const PEN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>';
+  const SEND = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  const el = document.createElement('div');
+  el.id = 'intro'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'intro-t');
+  el.innerHTML = '<button class="iconbtn intro-x" type="button" data-intro-close aria-label="Schließen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' +
+    '<div class="intro-mid">' + mikeSVG('wave', 'bob') + '<p class="intro-hi">' + introGreeting() + '</p><h1 id="intro-t">Was tragen wir heute ein?</h1>' + free +
+    '<div class="intro-chips">' + chip(S.canScan ? 'data-act="scan"' : 'data-act="scan-info"', ICON.camera, 'Beleg scannen') + chip('data-act="bank"', ICON.bank, 'Bank-PDF') +
+    chip('data-act="add"', PEN, 'Eintragen') + chip('data-intro-close', ICON.chart, 'Übersicht') + '</div></div>' +
+    '<form class="composer intro-form" id="introForm"><textarea id="introIn" rows="1" maxlength="200" placeholder="Sag Mike, z. B. „23,40 Billa“" aria-label="Nachricht an Mike"></textarea><button class="send" type="submit" aria-label="Senden">' + SEND + '</button></form>';
+  document.body.appendChild(el);
+  document.body.classList.add('intro-open');
+  const close = () => { if (!el.isConnected) return; el.remove(); document.body.classList.remove('intro-open'); };
+  el.addEventListener('click', ev => { if (ev.target.closest('[data-intro-close], [data-act]')) close(); });
+  el.addEventListener('keydown', ev => { if (ev.key === 'Escape') close(); });
+  const inp = $('#introIn', el);
+  const send = () => { const q = inp.value.trim(); if (!q) { inp.focus(); return; } close(); openAssistant(false, q); };
+  $('#introForm', el).addEventListener('submit', ev => { ev.preventDefault(); send(); });
+  inp.addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); send(); } });
+  el.tabIndex = -1; setTimeout(() => { if (el.isConnected) el.focus({preventScroll:true}); }, 60);
+}
+/* Kaltstart und Rückkehr nach einer Viertelstunde im Hintergrund */
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') { introHiddenAt = Date.now(); return; }
+  if (introHiddenAt && Date.now() - introHiddenAt > 15 * 60 * 1000 && !/^#(?!uebersicht)/.test(location.hash)) showIntro();
+});

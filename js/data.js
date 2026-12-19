@@ -103,7 +103,7 @@ async function init(){
   } catch (e) {
     S.mode = 'error'; S.banner = 'Der Gerätespeicher ist nicht verfügbar (privates Surfen?). Die App kann so nichts speichern.';
   }
-  render();
+  render();  if (!location.hash || location.hash === '#uebersicht') showIntro();
 }
 
 /* ---------- Daueraufträge ---------- */
