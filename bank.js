@@ -291,7 +291,8 @@ export function parseYuhCsv(text){
     const credit = !hasD, isCard = /^CARD_/.test(type), isPay = /^PAYMENT_/.test(type);
     const who = isPay ? (credit ? send : recip) || name.replace(/^Überweisung (von|an)\s+/i, '') : name || recip;
     out.push(Object.assign(p, {kind:isCard ? 'card' : isPay ? 'transfer' : 'other', type:credit ? 'income' : 'expense', amount:credit ? cre : deb, cur:credit ? cCur : dCur,
-      merchant:who, merchantRaw:who, cardLast4:isCard ? card : '', refund:isCard && credit, counterpartyIbanLast4:''}));
+      merchant:who, merchantRaw:who, cardLast4:isCard ? card : '', refund:isCard && credit,
+      counterpartyIbanLast4:isPay && who ? 'N:' + hash(who.toLowerCase().replace(/\s+/g, ' ')) : '', counterpartyByName:isPay && !!who}));
   }
   return {ok:true, rows:out, skipped};
 }

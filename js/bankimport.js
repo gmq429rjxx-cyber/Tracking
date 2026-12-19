@@ -13,8 +13,25 @@ function pickBank(){
 }
 const aliasKey = s => normMerchant(s) || String(s || '').toLowerCase().trim();
 /* ---------- Yuh-CSV: Konto je Währung, Kurse aus den Wechseln der Datei, schon bekannte Buchungen (z. B. per PDF) erkennen ---------- */
-function yuhPocket(cur){ const b = bankCard('yuh'); if (!b) return ''; const c = cardById(b); if (cardCur(c) === cur) return b; const s = curSibling(b, cur); return s ? s.id : ''; }
-function yuhIds(){ const b = bankCard('yuh'); if (!b) return new Set(); const c = cardById(b), base = isPocket(c) ? cardById(c.parentId) : c; return new Set([base.id].concat(pocketsOf(base.id).map(x => x.id))); }
+/* Yuh-Konto finden: aus früheren Zuordnungen, sonst aus Buchungen mit Yuh-Kennung (auch Umbuchungen), sonst eindeutig am Namen */
+function yuhBase(){
+  const top = id => { const c = id && cardById(id); return c ? (isPocket(c) ? c.parentId : c.id) : ''; };
+  const b = bankCard('yuh'); if (b) return top(b);
+  const ids = new Set();
+  for (const e of allEntries()) if ((e.bankKeys || []).some(k => k.startsWith('bank:yuh:'))) for (const id of [e.cardId, e.toCardId]) { const c = id && cardById(id); if (c && /yuh/i.test(c.name)) ids.add(top(id)); }
+  if (ids.size === 1) return [...ids][0];
+  const named = S.profile.cards.filter(c => !isPocket(c) && !isInactive(c) && /\byuh\b/i.test(c.name));
+  return named.length === 1 ? named[0].id : '';
+}
+function yuhPocket(cur){ const b = yuhBase(); if (!b) return ''; const c = cardById(b); if (cardCur(c) === cur) return b; const s = curSibling(b, cur); return s ? s.id : ''; }
+function yuhIds(){ const b = yuhBase(); return b ? new Set([b].concat(pocketsOf(b).map(x => x.id))) : new Set(); }
+/* CSV-Überweisung ohne Gegenkonto: passt eine Abbuchung gleicher Höhe auf einem anderen eigenen Konto, ist es wohl eine Umbuchung */
+function csvOwnGuess(p){
+  if (!p.csv || p.kind !== 'transfer') return '';
+  const ids = yuhIds();
+  const e = allEntries().find(e => e.amount === p.amount && Math.abs(dayDiff(e.date, p.date)) <= 3 && (p.type === 'income' ? (e.type === 'expense' || (e.type === 'transfer' && ids.has(e.toCardId))) && !ids.has(e.cardId) : e.type === 'income' && !ids.has(e.cardId)));
+  return e ? (p.type === 'income' ? e.cardId : e.cardId) : '';
+}
 function csvKnown(p, used){
   const ids = yuhIds(); if (!ids.size) return false;
   const e = allEntries().find(e => !used.has(e.id) && e.amount === p.amount && Math.abs(dayDiff(e.date, p.date)) <= 2 && (e.bankKeys || []).some(k => k.startsWith('bank:yuh:') && !k.startsWith('bank:yuh:csv-')) &&
@@ -131,7 +148,7 @@ async function onBankFiles(files){
     }
     const sc = sourceCard(p), kc = p.kind === 'transfer' ? counterCard(p) : '';
     /* Gegenkonto unbekannt, aber eigene Bank im Text: als Umbuchung vorschlagen, unten änderbar */
-    const guess = p.kind === 'transfer' && !kc ? ownBankTarget(p) : '';
+    const guess = p.kind === 'transfer' && !kc ? ownBankTarget(p) || csvOwnGuess(p) : '';
     const cc = p.kind === 'transfer' ? kc || guess : topupTarget(p);
     const al = S.profile.merchantAlias[aliasKey(p.merchantRaw || p.merchant)];
     const name = al ? al.name : p.merchant;
@@ -165,7 +182,11 @@ function bankMatch(rows){
       if (t) { r.action = 'merge'; r.target = t; return; }
       const bx = OWN_BANKS.find(([b]) => b === p.bank), rx = bx && bx[1];
       const x = rx && p.type === 'income' && allEntries().find(e => e.type === 'expense' && e.amount === p.amount && Math.abs(dayDiff(e.date, p.date)) <= 3 && e.cardId === r.from && rx.test((e.merchant || '') + ' ' + (e.merchantRaw || '')) && !(e.bankKeys || []).some(k => k.startsWith('bank:' + p.bank + ':')) && !usedTargets.has(e.id));
-      if (x) { r.action = 'merge'; r.target = x; usedTargets.add(x.id); }
+      if (x) { r.action = 'merge'; r.target = x; usedTargets.add(x.id); return; }
+      if (p.csv) {   // Gegenseite als normale Ausgabe/Einnahme erfasst: wird zur Umbuchung ergänzt
+        const y = allEntries().find(e => (p.type === 'income' ? e.type === 'expense' && e.cardId === r.from : e.type === 'income' && e.cardId === r.to) && e.amount === p.amount && Math.abs(dayDiff(e.date, p.date)) <= 3 && !usedTargets.has(e.id));
+        if (y) { r.action = 'merge'; r.target = y; usedTargets.add(y.id); }
+      }
       return;
     }
     if (p.kind === 'transfer' && r.cardId) {   // Gegenseite schon als Umbuchung erfasst (z. B. aus dem PDF der anderen Bank)
@@ -200,7 +221,7 @@ function renderBankReview(rows, skipped, failed){
     '<p class="note" style="margin:0">' + rows.length + ' Buchung' + (rows.length === 1 ? '' : 'en') + (skipped ? ', ' + skipped + ' schon importiert' : '') + (failed.length ? ', ' + failed.length + ' nicht lesbar' : '') + '. Gelesen wurde nur auf diesem iPhone.</p>' +
     (unmapped.length ? '<section class="panel"><h3>Konten und Karten zuordnen</h3><p class="note" style="margin:0">Einmalig. Danach erkennt die App sie automatisch.</p>' + unmapped.map(([mk, p], j) => '<label class="field"><span>' + esc(srcLabel(p)) + '</span><select class="input" data-mk="' + esc(mk) + '" data-iban="' + esc(p.ibanLast4 || '') + '" id="bk-mk-' + j + '"><option value="">Bitte wählen …</option>' + S.profile.cards.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + (c.last4 ? ' (' + esc(c.last4) + ')' : '') + '</option>').join('') + '</select></label>').join('') + '</section>' : '') +
     (ccUnknown.length ? '<section class="panel"><h3>Aufladungen: eigene Karte?</h3><p class="note" style="margin:0">Kommt das Geld von deiner eigenen Karte, wird es eine Umbuchung statt Einnahme.</p>' + ccUnknown.map(([l4, r]) => '<label class="field"><span>' + esc(r.p.merchant || 'Aufladung') + ' · Karte ••' + esc(l4) + '</span><select class="input" data-cc="' + esc(l4) + '"><option value="">Fremde Karte</option>' + S.profile.cards.map(c => '<option value="' + esc(c.id) + '"' + (r.cc === c.id ? ' selected' : '') + '>Eigene: ' + esc(c.name) + '</option>').join('') + '</select></label>').join('') + '</section>' : '') +
-    (cpUnknown.length ? '<section class="panel"><h3>Überweisungen: eigenes Konto?</h3><p class="note" style="margin:0">Geht das Geld an ein eigenes Konto, wird es eine Umbuchung statt Ausgabe.</p>' + cpUnknown.map(([l4, r], j) => '<label class="field"><span>' + esc(r.p.merchant || 'Gegenkonto') + ' · Konto …' + esc(l4) + '</span><select class="input" data-cp="' + esc(l4) + '" id="bk-cp-' + j + '"><option value="">Fremdes Konto</option>' + S.profile.cards.map(c => '<option value="' + esc(c.id) + '"' + (r.cc === c.id ? ' selected' : '') + '>Eigenes: ' + esc(c.name) + '</option>').join('') + '</select></label>').join('') + '</section>' : '') +
+    (cpUnknown.length ? '<section class="panel"><h3>Überweisungen: eigenes Konto?</h3><p class="note" style="margin:0">Kommt oder geht das Geld von einem eigenen Konto, wird es eine Umbuchung statt Einnahme oder Ausgabe. Die App merkt sich das.</p>' + cpUnknown.map(([l4, r], j) => '<label class="field"><span>' + esc(r.p.merchant || 'Gegenkonto') + (r.p.counterpartyByName ? '' : ' · Konto …' + esc(l4)) + '</span><select class="input" data-cp="' + esc(l4) + '" id="bk-cp-' + j + '"><option value="">Fremdes Konto</option>' + S.profile.cards.map(c => '<option value="' + esc(c.id) + '"' + (r.cc === c.id ? ' selected' : '') + '>Eigenes: ' + esc(c.name) + '</option>').join('') + '</select></label>').join('') + '</section>' : '') +
     (open && SET.apiKey ? '<button class="btn" id="bk-ai">Namen und Kategorien für ' + open + ' Buchung' + (open === 1 ? '' : 'en') + ' mit KI vorschlagen</button><p class="note" style="margin:0">Dabei gehen die Buchungstexte dieser Buchungen an Anthropic, bei Überweisungen auch der Name von Zahler oder Empfänger.</p><p class="note" id="bk-ai-st" style="margin:0" hidden></p>' : '') +
     '<div class="list" id="bk-list">' + rows.map(rowHTML).join('') + '</div>' +
     (failed.length ? '<details><summary>' + failed.length + ' nicht gelesen</summary><ul class="checks">' + failed.map(f => '<li class="note">' + esc(f) + '</li>').join('') + '</ul></details>' : '') +

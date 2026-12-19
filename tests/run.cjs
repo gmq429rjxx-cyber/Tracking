@@ -1172,7 +1172,7 @@ async function addEntry({amount, merchant, cat, card}){
     const d = today(), ddmm = s => s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
     await page.evaluate(async d => { const pr = clean(S.profile);
       pr.cards = [{id:'g', name:'Giro', kind:'debit', color:2, last4:'', startBalance:100000, startDate:addDays(d, -5)}, {id:'y', name:'Yuh', kind:'debit', color:5, last4:'', ibanLast4:'9999', startBalance:0, startDate:addDays(d, -5)}, {id:'yc', name:'Yuh', kind:'debit', color:5, last4:'', ibanLast4:'9999', currency:'CHF', parentId:'y', startBalance:0, startDate:addDays(d, -5)}];
-      pr.bankMap = {'yuh:-:9999':'y'}; await saveProfile(pr);
+      pr.bankMap = {}; await saveProfile(pr);
       await putEntries([{id:'t1', type:'transfer', amount:50000, date:d, cardId:'g', toCardId:'y', source:'bank', bank:'yuh', bankKeys:['bank:yuh:yuh-111'], createdAt:new Date().toISOString()}]); render(); }, d);
     const H = 'DATE;ACTIVITY TYPE;ACTIVITY NAME;DEBIT;DEBIT CURRENCY;CREDIT;CREDIT CURRENCY;CARD NUMBER;LOCALITY;RECIPIENT;SENDER;FEES/COMMISSION;BUY/SELL;QUANTITY;ASSET;PRICE PER UNIT\n';
     const L = [
@@ -1199,6 +1199,25 @@ async function addEntry({amount, merchant, cat, card}){
     const rev2 = (await page.evaluate(() => document.getElementById('sheetBody').innerText + ' ' + [...document.querySelectorAll('#sheetBody input.name')].map(i => i.value).join(' '))).replace(/\s+/g, ' ');
     ok(/Bäckerei Test/.test(rev2) && !/Coop Test|Tankstelle Test|Währungswechsel/.test(rev2), 'zweiter Export: ' + rev2.slice(0, 300));
     await closeSheet();
+  });
+  await test('Yuh-CSV: Überweisung vom eigenen Konto wird Umbuchung (Gegenbuchung erkannt) und gemerkt', async () => {
+    await fresh();
+    const d = today(), ddmm = s => s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
+    await page.evaluate(async d => { const pr = clean(S.profile);
+      pr.cards = [{id:'g', name:'Giro', kind:'debit', color:2, last4:'', startBalance:100000, startDate:addDays(d, -5)}, {id:'y', name:'Yuh', kind:'debit', color:5, last4:'', startBalance:0, startDate:addDays(d, -5)}];
+      pr.bankMap = {}; await saveProfile(pr);
+      await putEntries([{id:'x1', type:'expense', amount:50000, date:addDays(d, -1), cardId:'g', catId:'sonstiges', merchant:'Überweisung', createdAt:new Date().toISOString()}]); render(); }, d);
+    const csv = 'DATE;ACTIVITY TYPE;ACTIVITY NAME;DEBIT;DEBIT CURRENCY;CREDIT;CREDIT CURRENCY;CARD NUMBER;LOCALITY;RECIPIENT;SENDER;FEES/COMMISSION;BUY/SELL;QUANTITY;ASSET;PRICE PER UNIT\n' +
+      ddmm(d) + ';PAYMENT_TRANSACTION_IN;"""Überweisung von Muster  Max""";;;500.00;EUR;;;;"""Muster  Max""";0;;;;\n';
+    const imp = async name => { await page.setInputFiles('#bankInput', {name, mimeType:'text/csv', buffer:Buffer.from(csv, 'utf8')});
+      for (let i = 0; i < 40 && !(await page.$('#bk-go')); i++) await page.waitForTimeout(300); };
+    await imp('a.csv');
+    const t = (await page.innerText('#sheetBody')).replace(/\s+/g, ' ');
+    ok(/eigenes Konto\?/.test(t) && (await page.inputValue('#bk-cp-0')) === 'g' && /ergänzt/.test(t) && /Giro → Yuh/.test(t), 'Vorschau: ' + t.slice(0, 400));
+    await page.click('#bk-go'); await page.waitForTimeout(500);
+    const r = await page.evaluate(() => { const l = allEntries(); return {n:l.length, e:l.map(e => [e.type, e.cardId, e.toCardId, e.amount].join())}; });
+    ok(r.n === 1 && r.e[0] === 'transfer,g,y,50000', JSON.stringify(r));
+    ok(await page.evaluate(() => Object.values(S.profile.ibanMap).includes('g')), 'Absender nicht gemerkt');
   });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
