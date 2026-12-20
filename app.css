@@ -668,3 +668,6 @@ p.note{margin:0}
 .pills button:active,.gl-day:active,.cday:active{transform:scale(.94)}
 .swipe-act .again{background:var(--fg);color:var(--bg)}
 @media (prefers-reduced-motion: reduce){.pills button,.gl-day,.cday,.intro-chip{transition:none}.pills button:active,.gl-day:active,.cday:active,.intro-chip:active{transform:none;opacity:.7}}
+/* Artikel: Warengruppe (und bei Aufteilung Kategorie) direkt änderbar */
+.icats{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+td .isel{min-height:40px}

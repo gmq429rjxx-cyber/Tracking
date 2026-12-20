@@ -192,8 +192,10 @@ function mountEntryForm(root, draft, opts){
       '<div class="chips wrap"><button type="button" class="qchip" id="f-split-add">' + (active ? '+ weiterer Teil' : 'Auf mehrere Kategorien aufteilen') + '</button>' + (items.some(it => it.t > 0) ? '<button type="button" class="qchip" id="f-split-items">Nach Artikeln aufteilen</button>' : '') + (active ? '<button type="button" class="qchip" id="f-split-off">Nicht aufteilen</button>' : '') + '</div>';
     /* Artikel-Liste: solange aufgeteilt ist, lässt sich jeder Artikel einer Kategorie zuordnen */
     root.querySelectorAll('[data-icell]').forEach(td => { const it = items[Number(td.dataset.icell)]; if (!it) return;
-      if (active && it.t > 0) { const cur = splitCat(it.c) ? it.c : main; td.innerHTML = '<select class="isel" data-item="' + td.dataset.icell + '" aria-label="Kategorie für ' + esc(it.n) + '">' + splitCats().map(c => '<option value="' + esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select>'; }
-      else td.textContent = active && it.t < 0 ? (splitCat(it.c) ? catById(it.c).name : 'anteilig') : (it.g || ''); });
+      const grp = '<select class="isel" data-igrp="' + td.dataset.icell + '" aria-label="Warengruppe für ' + esc(it.n) + '">' + ITEM_GROUPS.map(g => '<option' + (g === (it.g || 'Sonstiges') ? ' selected' : '') + '>' + esc(g) + '</option>').join('') + '</select>';
+      if (active && it.t > 0) { const cur = splitCat(it.c) ? it.c : main; td.innerHTML = '<div class="icats">' + grp + '<select class="isel" data-item="' + td.dataset.icell + '" aria-label="Kategorie für ' + esc(it.n) + '">' + splitCats().map(c => '<option value="' + esc(c.id) + '"' + (c.id === cur ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></div>'; }
+      else if (active && it.t < 0) td.textContent = splitCat(it.c) ? catById(it.c).name : 'anteilig';
+      else td.innerHTML = grp; });
     splitNote(); renderImpact();
   }
   /* Teile aus den Artikeln neu berechnen; guess = fehlende Artikel-Kategorien aus der Warengruppe ableiten */
@@ -219,6 +221,9 @@ function mountEntryForm(root, draft, opts){
   $('#f-split', root).addEventListener('change', ev => { const s = ev.target.closest('[data-sp-cat]'); if (s) parts[Number(s.dataset.spCat)].catId = s.value; });
   $('#f-split', root).addEventListener('input', ev => { const a = ev.target.closest('[data-sp-amt]'); if (!a) return; parts[Number(a.dataset.spAmt)].amount = Math.abs(toCents(a.value) || 0); splitNote(); renderImpact(); });
   root.addEventListener('change', ev => { const s = ev.target.closest('[data-item]'); if (!s) return; items[Number(s.dataset.item)].c = s.value; splitByItems(false); });
+  /* Warengruppe eines Artikels von Hand ändern; Mike merkt sich das für den nächsten Beleg */
+  root.addEventListener('change', ev => { const s = ev.target.closest('[data-igrp]'); if (!s) return; const it = items[Number(s.dataset.igrp)]; if (!it) return;
+    it.g = s.value; learnItemGroup(it.n, s.value); });
   /* Fremdwährung: Betrag in der Währung des Kontos, Umbuchung zwischen Währungen mit zwei Beträgen, Kurs aus Belegen */
   const parseRate = v => { const r = parseFloat(String(v || '').replace(',', '.')); return r > 0 && r < 100 ? r : null; };
   function fxState(){

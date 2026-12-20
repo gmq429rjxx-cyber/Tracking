@@ -107,6 +107,16 @@ function normItems(list){
     q:Math.max(0.001, num(i.qty) || 1), t:Math.round(num(i.total) * 100), k:i.kind === 'discount' || i.kind === 'deposit' ? i.kind : (i.group === 'Pfand' ? 'deposit' : (num(i.total) < 0 ? 'discount' : 'item'))},
     splitCat(i.cat) ? {c:i.cat} : null));
 }
+/* Von Hand korrigierte Warengruppen: je Artikelname gemerkt (nur auf dem Gerät), beim nächsten Beleg automatisch übernommen */
+const itemKey = n => String(n || '').toLowerCase().replace(/[^a-z0-9äöüß]+/g, ' ').trim().slice(0, 60);
+const learnedGroup = n => { const g = ((S.profile.itemGroups || {})[itemKey(n)]); return ITEM_GROUPS.includes(g) ? g : ''; };
+async function learnItemGroup(n, g){
+  const k = itemKey(n); if (!k || !ITEM_GROUPS.includes(g)) return;
+  const p = clean(S.profile), m = Object.assign({}, p.itemGroups || {}); delete m[k]; m[k] = g;
+  const ks = Object.keys(m); if (ks.length > 800) for (const x of ks.slice(0, ks.length - 800)) delete m[x];
+  p.itemGroups = m; await saveProfile(p);
+}
+function applyLearnedGroups(items){ for (const it of items || []) { const g = learnedGroup(it.n) || learnedGroup(it.raw); if (g) it.g = g; } return items; }
 /* ---------- Beleg auf mehrere Kategorien aufteilen ---------- */
 /* In eine Aufteilung dürfen nur Ausgaben-Kategorien, die nicht als Sparen zählen */
 const splitCat = id => typeof id === 'string' && cats().some(c => c.id === id && c.kind === 'expense' && !c.saving);
@@ -368,7 +378,7 @@ async function onReceiptFiles(files, pre){
   const okCat = cats().some(c => c.id === r.categoryId && c.kind === 'expense');   // Erstattung: Ausgaben-Kategorie des Kaufs
   const cm = matchCard(r);
   const draft = {type, amount:total != null ? Math.round(Math.abs(total) * 100) : '', date:validISO(r.date) ? r.date : today(), catId:okCat ? r.categoryId : (type === 'income' ? 'einnahmen' : 'sonstiges'), cardId:cm.id, merchant:r.merchant ? shortMerchant(r.merchant) : '', merchantRaw:r.merchant ? String(r.merchant).slice(0, 80) : '', note:r.note ? String(r.note).slice(0, 80) : ''};
-  draft.items = normItems(r.items);
+  draft.items = applyLearnedGroups(normItems(r.items));
   /* Beleg in Fremdwährung: passendes Währungs-Konto der erkannten Karte nehmen (z. B. Yuh CHF) und den Originalbetrag behalten */
   { const cur = String(r.currency || '').toUpperCase().replace('€', 'EUR'), sib = cur && cur !== 'EUR' && draft.amount !== '' ? curSibling(draft.cardId, cur) : null;
     if (sib) { draft.cardId = sib.id; draft.fxFrom = {cur, amount:draft.amount}; const eur = toEur(draft.amount, cur, draft.date); if (eur != null) draft.amount = eur; } }

@@ -1242,6 +1242,17 @@ async function addEntry({amount, merchant, cat, card}){
     ok(bc !== 'rgb(231, 228, 223)', 'Feldrahmen zu blass: ' + bc);
     await closeSheet();
   });
+  await test('Artikel: Warengruppe von Hand ändern, gespeichert und für den nächsten Beleg gemerkt', async () => {
+    await fresh();
+    await seed(`(p, es) => { es.put({id:'b1', type:'expense', amount:1068, catId:'lebensmittel', date:'${today()}', merchant:'Spar', items:[{n:'Pizzasnack', raw:'PIZZASNACK', g:'Süßes & Snacks', q:1, t:319, k:'item'}, {n:'Trauben weiß', raw:'TRAUBEN', g:'Obst & Gemüse', q:1, t:329, k:'item'}]}); }`);
+    await page.evaluate(() => openEntry('b1')); await page.waitForTimeout(400);
+    await page.click('#sheetBody summary:has-text("Artikel")'); await page.waitForTimeout(150);
+    ok(await page.isVisible('[data-igrp="0"]'), 'keine Auswahl: ' + await page.evaluate(() => (document.querySelector('[data-icell="0"]') || {}).innerHTML));
+    await page.selectOption('[data-igrp="0"]', 'Tiefkühl'); await page.waitForTimeout(200);
+    await page.click('#f-save'); await page.waitForTimeout(500);
+    const r = await page.evaluate(() => ({g:S.entries.get('b1').items[0].g, other:S.entries.get('b1').items[1].g, learned:S.profile.itemGroups, next:applyLearnedGroups([{n:'Pizzasnack', raw:'', g:'Sonstiges'}])[0].g}));
+    ok(r.g === 'Tiefkühl' && r.other === 'Obst & Gemüse' && r.next === 'Tiefkühl', JSON.stringify(r));
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);
