@@ -108,7 +108,13 @@ function entryFormHTML(d){
       '<label class="field"><span>Garantie bis</span><input class="input" type="date" id="f-warr" value="' + esc(d.warrantyUntil || '') + '"></label></div>' +
       '<div class="chips" style="margin-top:8px"><button type="button" class="qchip" data-warr="24">+ 2 Jahre</button><button type="button" class="qchip" data-warr="36">+ 3 Jahre</button><button type="button" class="qchip" data-warr="0">keine</button></div></details>' : '') +
     (d.receipts && d.receipts.some(r => r.blobId) ? '<div class="field"><span>Beleg</span><div class="thumbs">' + d.receipts.filter(r => r.blobId).map(r => r.pdf ? '<a class="pdftile" data-blob-link="' + esc(r.blobId) + '" target="_blank" rel="noopener">PDF</a>' : '<img alt="Beleg" data-blob="' + esc(r.blobId) + '">').join('') + '</div></div>' : '') +
-    (d.items && d.items.length ? '<details class="field"><summary>Artikel (' + d.items.length + ')</summary><div class="tablewrap"><table><tbody>' + d.items.map((i, n) => '<tr><td style="white-space:normal">' + esc(i.n) + (i.q > 1 ? ' <span class="muted">×' + esc(String(i.q).replace('.', ',')) + '</span>' : '') + '</td><td class="muted" data-icell="' + n + '">' + esc(i.g) + '</td><td class="r">' + money(i.t) + '</td></tr>').join('') + '</tbody></table></div></details>' : '') +
+    '<details class="field" id="f-items"' + (d.type === 'transfer' ? ' hidden' : '') + '><summary id="f-items-sum">' + (d.items && d.items.length ? 'Artikel (' + d.items.length + ')' : 'Artikel hinzufügen') + '</summary>' +
+      '<div class="tablewrap"><table><tbody id="f-items-body"></tbody></table></div>' +
+      '<div class="itemadd"><label class="visually-hidden" for="f-iname">Artikel</label><input class="input" id="f-iname" placeholder="Artikel, z. B. Trauben weiß" autocomplete="off" autocorrect="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="f-isugg">' +
+      '<div class="isugg" id="f-isugg" role="listbox" aria-label="Bekannte Artikel" hidden></div>' +
+      '<div class="itemadd-row"><input class="input" id="f-iqty" inputmode="decimal" value="1" aria-label="Menge"><input class="input" id="f-iprice" inputmode="decimal" placeholder="Preis" aria-label="Preis gesamt in Euro">' +
+      '<select class="input" id="f-igrp" aria-label="Warengruppe">' + ITEM_GROUPS.map(g => '<option' + (g === 'Sonstiges' ? ' selected' : '') + '>' + esc(g) + '</option>').join('') + '</select></div>' +
+      '<button type="button" class="btn small" id="f-iadd">+ Artikel hinzufügen</button><p class="note" id="f-isum" aria-live="polite"></p></div></details>' +
     (d.fx && d.fx.original ? '<p class="note">Fremdwährung: ' + esc(d.fx.original) + (d.fx.markup ? ' · Kursaufschlag ' + esc(String(d.fx.markup).replace('.', ',')) + ' %' : '') + '</p>' : '') +
     '<p class="note" id="f-err" role="alert" hidden></p>' +
     (d.id && S.entries.has(d.id) ? '<p class="note" style="margin:0;text-align:center">ID ' + txId(d) + '</p>' : '') + '<div id="f-confirm"></div><div class="formfoot"><div class="btnrow"><button type="submit" class="btn primary grow" id="f-save">Speichern</button>' + (d.id && S.entries.has(d.id) ? '<button type="button" class="btn danger" id="f-del">Löschen</button>' : '') + '</div></div></form>';
@@ -122,7 +128,7 @@ function mountEntryForm(root, draft, opts){
   const typeVal = () => (form.querySelector('input[name="ftype"]:checked') || {}).value || 'expense';
   const syncType = () => {
     const t = typeVal(), tr = t === 'transfer';
-    $('#f-to-f', root).hidden = !tr; $('#f-trf-note', root).hidden = !tr; $('#f-cat-f', root).hidden = tr; $('#f-merchant-f', root).hidden = tr;
+    $('#f-to-f', root).hidden = !tr; $('#f-trf-note', root).hidden = !tr; $('#f-cat-f', root).hidden = tr; $('#f-merchant-f', root).hidden = tr; $('#f-items', root).hidden = tr;
     $('#f-card-l', root).textContent = tr ? 'Von' : 'Konto'; renderCardChips();
     parts = [];
     if (!tr) { $('#f-cat', root).innerHTML = catOptions(t, t === 'income' ? 'einnahmen' : 'sonstiges'); renderCatChips(); renderSugg(); }
@@ -174,7 +180,46 @@ function mountEntryForm(root, draft, opts){
     box.innerHTML = '<span>' + esc(c.name) + (amt ? ' danach' : '') + ': ' + money0(after) + ' / ' + money0(b) + '</span><b>' + (left >= 0 ? 'noch ' + money0(left) : money0(-left) + ' drüber') + '</b>';
   }
   /* Aufteilung auf mehrere Kategorien: die gewählte Kategorie behält den Rest, jede Zeile darunter ist ein Teil für eine andere Kategorie */
-  const items = draft.items || [];
+  const items = draft.items || (draft.items = []);
+  /* Artikel-Liste: aus dem Beleg gelesen oder von Hand ergänzt; von Hand ergänzte lassen sich wieder entfernen */
+  function renderItems(){
+    const sumEl = $('#f-items-sum', root); if (sumEl) sumEl.textContent = items.length ? 'Artikel (' + items.length + ')' : 'Artikel hinzufügen';
+    const body = $('#f-items-body', root); if (!body) return;
+    body.innerHTML = items.map((i, n) => '<tr><td style="white-space:normal">' + esc(i.n) + (i.q !== 1 ? ' <span class="muted">×' + esc(String(i.q).replace('.', ',')) + '</span>' : '') + '</td><td class="muted" data-icell="' + n + '">' + esc(i.g) + '</td><td class="r">' + money(i.t) +
+      (i.manual ? ' <button type="button" class="ixdel" data-idel="' + n + '" aria-label="' + esc(i.n) + ' entfernen">×</button>' : '') + '</td></tr>').join('');
+    const tot = Math.abs(toCents(amountEl.value) || 0), sum = items.reduce((a, i) => a + (i.t || 0), 0), note = $('#f-isum', root);
+    if (note) { note.classList.toggle('badtxt', tot > 0 && sum > tot); note.textContent = !items.length ? 'Tippe einen Artikel. Bekannte Artikel schlägt Mike vor, damit nichts doppelt angelegt wird.' : 'Artikel ergeben ' + money(sum) + (tot ? ' von ' + money(tot) + (sum > tot ? ', mehr als der Betrag.' : sum < tot ? ', ' + money(tot - sum) + ' ohne Artikel.' : '.') : '.'); }
+  }
+  {
+    const idx = itemIndex(), nameEl = $('#f-iname', root), qtyEl = $('#f-iqty', root), priceEl = $('#f-iprice', root), grpEl = $('#f-igrp', root), box = $('#f-isugg', root);
+    let sugg = [], picked = null, grpTouched = false;
+    const hide = () => { box.hidden = true; box.innerHTML = ''; nameEl.setAttribute('aria-expanded', 'false'); };
+    const fillPrice = () => { if (!picked || !picked.last) return; const q = num(qtyEl.value) || 1; priceEl.value = (Math.round(picked.last.t / (picked.last.q || 1) * q) / 100).toFixed(2).replace('.', ','); };
+    nameEl.addEventListener('input', () => {
+      picked = null; sugg = itemSuggest(idx, nameEl.value);
+      if (!grpTouched) { const g = learnedGroup(nameEl.value); grpEl.value = g || 'Sonstiges'; }
+      if (!sugg.length) return hide();
+      box.innerHTML = '<p class="isugg-h">Schon bekannt:</p>' + sugg.map((x, i) => '<button type="button" role="option" class="isug" data-sug="' + i + '"><span>' + esc(x.name) + '</span><span class="muted">' + esc(x.g) + (x.last ? ', zuletzt ' + money(Math.round(x.last.t / (x.last.q || 1))) : '') + '</span></button>').join('');
+      box.hidden = false; nameEl.setAttribute('aria-expanded', 'true');
+    });
+    box.addEventListener('click', ev => { const b = ev.target.closest('[data-sug]'); if (!b) return; picked = sugg[Number(b.dataset.sug)]; nameEl.value = picked.name; grpEl.value = picked.g; grpTouched = false; fillPrice(); hide(); priceEl.focus(); });
+    nameEl.addEventListener('keydown', ev => { if (ev.key === 'Escape' && !box.hidden) { ev.stopPropagation(); hide(); } });
+    qtyEl.addEventListener('input', fillPrice);
+    grpEl.addEventListener('change', () => { grpTouched = true; });
+    $('#f-iadd', root).addEventListener('click', () => {
+      const n = nameEl.value.trim().replace(/\s+/g, ' ').slice(0, 60), q = Math.max(0.001, num(qtyEl.value) || 1), t = toCents(priceEl.value);
+      if (!n) { nameEl.focus(); return toast('Bitte einen Artikel eintippen.'); }
+      if (!(t > 0)) { priceEl.focus(); return toast('Bitte den Preis eintragen.'); }
+      const g = grpEl.value || 'Sonstiges';
+      items.push({n, raw:'', g, q, t, k:'item', manual:true});
+      if (g !== 'Sonstiges' && g !== learnedGroup(n)) learnItemGroup(n, g);
+      nameEl.value = ''; qtyEl.value = '1'; priceEl.value = ''; grpEl.value = 'Sonstiges'; picked = null; grpTouched = false; hide();
+      renderItems(); renderSplit(); nameEl.focus();
+    });
+    root.addEventListener('click', ev => { const d = ev.target.closest('[data-idel]'); if (!d) return; items.splice(Number(d.dataset.idel), 1); renderItems(); renderSplit(); });
+    amountEl.addEventListener('input', () => renderItems());
+  }
+  renderItems();
   let parts = isSplit(draft) ? catShares(draft).filter(p => p[0] !== draft.catId).map(([catId, amount]) => ({catId, amount})) : [];
   function partSum(){ const main = catEl.value; return typeVal() === 'expense' && splitCat(main) ? parts.reduce((a, p) => a + (p.catId !== main && p.amount > 0 ? p.amount : 0), 0) : 0; }
   function splitNote(){
@@ -337,6 +382,7 @@ function mountEntryForm(root, draft, opts){
     if (type !== 'transfer' && tripById(tripSel)) { e.tripId = tripSel; delete e.tripCheck; if (e.tripSkip === tripSel) delete e.tripSkip; }
     else { const skip = draft.tripId || (tripsOn(date)[0] || {}).id; delete e.tripId; delete e.tripCheck; if (skip && type !== 'transfer') e.tripSkip = skip; }
     applySplit(e, split.size ? [{catId:e.catId, amount:e.amount - [...split.values()].reduce((a, v) => a + v, 0)}].concat([...split].map(([catId, amount]) => ({catId, amount}))).sort((a, b) => b.amount - a.amount) : null);
+    if (!e.items || !e.items.length) delete e.items;
     if (!e.splits && e.items) e.items = e.items.map(it => { const o = Object.assign({}, it); delete o.c; return o; });   // ohne Aufteilung gilt allein die Kategorie der Buchung
     if (type !== 'transfer') { const tx = $('#f-tax', root), wa = $('#f-warr', root); if (tx) { if (tx.value) e.tax = tx.value; else delete e.tax; } if (wa) { if (wa.value) e.warrantyUntil = wa.value; else delete e.warrantyUntil; } }
     if (e.example && e.note !== 'Beispiel') delete e.example;

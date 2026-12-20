@@ -116,6 +116,37 @@ async function learnItemGroup(n, g){
   const ks = Object.keys(m); if (ks.length > 800) for (const x of ks.slice(0, ks.length - 800)) delete m[x];
   p.itemGroups = m; await saveProfile(p);
 }
+/* Artikel-Datenbank aus allen Buchungen: gleicher Artikel trotz anderer Schreibweise (weiß/weiss, Einzahl/Mehrzahl, andere Reihenfolge) */
+const normItemName = s => String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ').trim();
+const itemStem = w => w.length > 4 ? w.replace(/(en|er|es|e|n|s)$/, '') : w;
+function itemIndex(){
+  const m = new Map(), top = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0][0];
+  for (const e of allEntries()) for (const it of e.items || []) {
+    if (!(it.t > 0) || !it.n || it.k === 'deposit') continue;
+    const k = normItemName(it.n); if (!k) continue;
+    let o = m.get(k); if (!o) m.set(k, o = {names:{}, g:{}, n:0, last:null});
+    o.n++; o.names[it.n] = (o.names[it.n] || 0) + 1; o.g[it.g || 'Sonstiges'] = (o.g[it.g || 'Sonstiges'] || 0) + 1;
+    if (!o.last || e.date >= o.last.date) o.last = {date:e.date, t:it.t, q:it.q || 1};
+  }
+  return [...m.entries()].map(([k, o]) => { const name = top(o.names); return {k, name, g:learnedGroup(name) || top(o.g), n:o.n, last:o.last, toks:k.split(' ').map(itemStem)}; });
+}
+function lev1(a, b){   // höchstens ein Tippfehler?
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0, j = 0, d = 0;
+  while (i < a.length && j < b.length) { if (a[i] === b[j]) { i++; j++; continue; } if (++d > 1) return false; if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; } }
+  return d + (a.length - i) + (b.length - j) <= 1;
+}
+function itemSuggest(idx, q){
+  const qn = normItemName(q); if (qn.length < 2) return [];
+  const qt = qn.split(' ').map(itemStem);
+  const tokHit = (t, et) => et.startsWith(t) || (t.length >= 3 && et.length >= 3 && t.startsWith(et)) || (t.length >= 5 && lev1(t, et)) || (et.length >= 4 && t.includes(et)) || (t.length >= 4 && et.includes(t));
+  return idx.map(x => {
+    let s = 0;
+    if (x.k === qn) s = 100; else if (x.k.startsWith(qn)) s = 85;
+    else { const hit = qt.filter(t => x.toks.some(et => tokHit(t, et))).length; if (hit) s = 55 * hit / qt.length + 25 * hit / x.toks.length; if (x.k.includes(qn)) s += 20; }
+    return {x, s};
+  }).filter(o => o.s >= 45).sort((a, b) => b.s - a.s || b.x.n - a.x.n).slice(0, 6).map(o => o.x);
+}
 function applyLearnedGroups(items){ for (const it of items || []) { const g = learnedGroup(it.n) || learnedGroup(it.raw); if (g) it.g = g; } return items; }
 /* ---------- Beleg auf mehrere Kategorien aufteilen ---------- */
 /* In eine Aufteilung dürfen nur Ausgaben-Kategorien, die nicht als Sparen zählen */

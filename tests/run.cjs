@@ -1253,6 +1253,29 @@ async function addEntry({amount, merchant, cat, card}){
     const r = await page.evaluate(() => ({g:S.entries.get('b1').items[0].g, other:S.entries.get('b1').items[1].g, learned:S.profile.itemGroups, next:applyLearnedGroups([{n:'Pizzasnack', raw:'', g:'Sonstiges'}])[0].g}));
     ok(r.g === 'Tiefkühl' && r.other === 'Obst & Gemüse' && r.next === 'Tiefkühl', JSON.stringify(r));
   });
+  await test('Artikel von Hand: Vorschläge aus bekannten Artikeln (andere Schreibweise), Preis übernommen, hinzufügen, entfernen, speichern', async () => {
+    await fresh();
+    const y = (() => { const d = new Date(today() + 'T12:00:00'); d.setDate(d.getDate() - 3); return d.toISOString().slice(0, 10); })();
+    await seed(`(p, es) => { es.put({id:'r1', type:'expense', amount:1068, catId:'lebensmittel', date:'${y}', merchant:'Spar', items:[{n:'Trauben weiß', raw:'', g:'Obst & Gemüse', q:1, t:329, k:'item'}, {n:'Landfrischkäse', raw:'', g:'Milch & Käse', q:1, t:279, k:'item'}]});
+      es.put({id:'b2', type:'expense', amount:2000, catId:'lebensmittel', date:'${today()}', merchant:'Billa', source:'bank'}); }`);
+    await page.evaluate(() => openEntry('b2')); await page.waitForTimeout(400);
+    await page.click('#sheetBody summary:has-text("Artikel")'); await page.waitForTimeout(150);
+    await page.fill('#f-iname', 'Weisse kernlose Trauben'); await page.waitForTimeout(150);
+    ok(/Trauben weiß/.test(await page.innerText('#f-isugg')), 'kein Vorschlag: ' + await page.innerText('#f-isugg'));
+    await page.click('#f-isugg [data-sug="0"]'); await page.waitForTimeout(100);
+    ok((await page.inputValue('#f-iname')) === 'Trauben weiß' && (await page.inputValue('#f-iprice')) === '3,29' && (await page.inputValue('#f-igrp')) === 'Obst & Gemüse', 'nicht übernommen');
+    await page.click('#f-iadd'); await page.waitForTimeout(100);
+    await page.fill('#f-iname', 'Zahnpasta'); await page.fill('#f-iqty', '2'); await page.fill('#f-iprice', '5,98'); await page.selectOption('#f-igrp', 'Drogerie & Hygiene'); await page.click('#f-iadd'); await page.waitForTimeout(100);
+    await page.fill('#f-iname', 'Falsch'); await page.fill('#f-iprice', '1'); await page.click('#f-iadd'); await page.waitForTimeout(100);
+    await page.click('[data-idel="2"]'); await page.waitForTimeout(100);
+    ok(/Artikel \(2\)/.test(await page.innerText('#f-items-sum')) && /9,27 von € ?20,00/.test((await page.innerText('#f-isum')).replace(/\s/g, ' ')), 'Liste: ' + await page.innerText('#f-isum'));
+    await page.click('#f-save'); await page.waitForTimeout(500);
+    const it = await page.evaluate(() => S.entries.get('b2').items.map(i => [i.n, i.g, i.q, i.t, !!i.manual].join()));
+    ok(it.length === 2 && it[0] === 'Trauben weiß,Obst & Gemüse,1,329,true' && it[1] === 'Zahnpasta,Drogerie & Hygiene,2,598,true', JSON.stringify(it));
+    await page.evaluate(() => openEntry('b2')); await page.waitForTimeout(300);
+    ok(/Nach Artikeln aufteilen/.test(await page.innerText('#sheetBody')), 'Aufteilen nach Artikeln fehlt');
+    await closeSheet();
+  });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));
     await page.click('[data-act="examples-load"]'); for (const r of ['uebersicht', 'statistik', 'karten']) await go(r);

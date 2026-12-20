@@ -671,3 +671,13 @@ p.note{margin:0}
 /* Artikel: Warengruppe (und bei Aufteilung Kategorie) direkt änderbar */
 .icats{display:flex;flex-direction:column;gap:4px;align-items:flex-start}
 td .isel{min-height:40px}
+/* Artikel von Hand ergänzen, mit Vorschlägen aus bekannten Artikeln */
+.itemadd{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.itemadd-row{display:grid;grid-template-columns:64px 96px minmax(0,1fr);gap:8px}
+.isugg{display:flex;flex-direction:column;border:1px solid var(--field);border-radius:var(--r-sm);background:var(--surface);overflow:hidden}
+.isugg-h{margin:0;padding:8px 12px 4px;font-size:var(--t-s);color:var(--muted)}
+.isug{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:6px 12px;border:0;border-top:1px solid var(--line);background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.isug:active{background:var(--surface-2)}
+.isug .muted{font-size:var(--t-s);white-space:nowrap}
+.ixdel{min-width:32px;min-height:32px;margin-left:4px;border:0;border-radius:var(--r-pill);background:var(--surface-2);color:var(--muted);font:inherit;cursor:pointer;position:relative}
+.ixdel::after{content:"";position:absolute;inset:-6px}
