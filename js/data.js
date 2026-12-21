@@ -14,6 +14,18 @@ function shortMerchant(m){
 }
 /* Farbfamilien je Gruppe: Fixkosten blau, Lebenshaltung grün, Variable orange/rot, Sparen violett */
 const PLAN_COLORS = {wohnen:2, auto:10, versicherung:12, kinder:9, abos:11, lebensmittel:0, haushalt:15, mobilitaet:14, gesundheit:5, schule:13, freizeit:1, shopping:8, geschenke:6, sonstiges:4, investment:3, ruecklage:17, reisen:19, gehalt:5, beihilfe:0, sonderzahlung:13, einnahmen:7};
+/* Neue Warengruppen: Artikel und gemerkte Korrekturen einmalig umstellen */
+async function migrateItemGroups(){
+  try {
+    if (await kvGet('mig-groups2')) return;
+    const ch = [];
+    for (const e of S.entries.values()) if ((e.items || []).some(i => i.g && !ITEM_GROUPS.includes(i.g))) { const c = clean(e); c.items = c.items.map(i => i.g && !ITEM_GROUPS.includes(i.g) ? Object.assign(i, {g:normGroup(i.g)}) : i); ch.push(c); }
+    if (ch.length) await putEntries(ch);
+    const m = S.profile.itemGroups || {};
+    if (Object.values(m).some(g => !ITEM_GROUPS.includes(g))) { const p = clean(S.profile); for (const k of Object.keys(p.itemGroups)) p.itemGroups[k] = normGroup(p.itemGroups[k]); await saveProfile(p); }
+    await kvSet('mig-groups2', 1);
+  } catch (_) {}
+}
 async function migrateColors(){
   try {
     if (await kvGet('mig-colors1')) return;
@@ -99,6 +111,7 @@ async function init(){
     await snapshotBeforeUpdate(p, list);
     await bookDue();
     if ((await kvGet('skipMigrations')) !== APP_VERSION) { await migrateMerchants(); await migrateColors(); await migrateChecks(); await migrateSplits(); await migrateBankNames(); }
+    await migrateItemGroups();
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().then(ok => { S.persisted = ok; }).catch(() => {});
   } catch (e) {
     S.mode = 'error'; S.banner = 'Der Gerätespeicher ist nicht verfügbar (privates Surfen?). Die App kann so nichts speichern.';

@@ -14,7 +14,7 @@ const server = http.createServer((q, r) => {
   const f = path.join(ROOT, p); if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
   r.writeHead(200, {'content-type':TYPES[path.extname(f)] || 'application/octet-stream'}); fs.createReadStream(f).pipe(r);
 });
-const FAKE_SCAN = {merchant:'Testmarkt', date:'2026-01-15', total:12.4, currency:'EUR', docType:'kassenbon', isRefund:false, items:[{name:'MILCH 1L', clean:'Milch 1l', group:'Milch & Käse', qty:2, total:2.98, kind:'item'}, {name:'AKTION -20%', clean:'Aktion −20 %', group:'Milch & Käse', qty:1, total:-0.60, kind:'discount'}], savingsPrinted:0.6, receiptNo:'4711', taxHint:'wk', warrantyMonths:24, vat:[], paymentHint:'Bar', cardLast4:null, dueDate:null, categoryId:'lebensmittel', note:'Einkauf', issues:[], confidence:0.9};
+const FAKE_SCAN = {merchant:'Testmarkt', date:'2026-01-15', total:12.4, currency:'EUR', docType:'kassenbon', isRefund:false, items:[{name:'MILCH 1L', clean:'Milch 1l', group:'Milch, Käse & Eier', qty:2, total:2.98, kind:'item'}, {name:'AKTION -20%', clean:'Aktion −20 %', group:'Milch, Käse & Eier', qty:1, total:-0.60, kind:'discount'}], savingsPrinted:0.6, receiptNo:'4711', taxHint:'wk', warrantyMonths:24, vat:[], paymentHint:'Bar', cardLast4:null, dueDate:null, categoryId:'lebensmittel', note:'Einkauf', issues:[], confidence:0.9};
 const TINY_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const DUMP = () => new Promise(res => { const r = indexedDB.open('kassabuch'); r.onsuccess = () => { const t = r.result.transaction(['kv', 'entries', 'blobs']); const a = t.objectStore('kv').get('profile'), b = t.objectStore('entries').getAll(), c = t.objectStore('blobs').count(); t.oncomplete = () => res({profile:a.result, entries:b.result, blobs:c.result}); }; });
 const SWIPE = ([sel, dx, hold]) => new Promise(res => { const el = document.querySelector(sel); const b = el.getBoundingClientRect(); const x = b.left + b.width / 2, y = b.top + Math.min(b.height / 2, 30);
@@ -255,9 +255,9 @@ async function addEntry({amount, merchant, cat, card}){
   });
   await test('Rabatte: Summe, Quote, Händler; Rabattzeilen nicht als Artikel', async () => {
     await fresh(); await seed(`(p, es) => { const d = '${today()}';
-      es.put({id:'a', type:'expense', amount:900, catId:'lebensmittel', date:d, merchant:'Markt A', items:[{n:'Käse', g:'Milch & Käse', q:1, t:1000}, {n:'Aktion Käse', g:'Milch & Käse', q:1, t:-100}]});
-      es.put({id:'b', type:'expense', amount:1800, catId:'lebensmittel', date:d, merchant:'Markt B', items:[{n:'Kaffee', g:'Vorrat & Konserven', q:1, t:2000, k:'item'}, {n:'Coupon', g:'Sonstiges', q:1, t:-200, k:'discount'}, {n:'Pfand', g:'Pfand', q:1, t:-25, k:'deposit'}]});
-      es.put({id:'c', type:'expense', amount:500, catId:'lebensmittel', date:d, merchant:'Markt A', items:[{n:'Brot', g:'Brot & Gebäck', q:1, t:500}]}); }`);
+      es.put({id:'a', type:'expense', amount:900, catId:'lebensmittel', date:d, merchant:'Markt A', items:[{n:'Käse', g:'Milch, Käse & Eier', q:1, t:1000}, {n:'Aktion Käse', g:'Milch, Käse & Eier', q:1, t:-100}]});
+      es.put({id:'b', type:'expense', amount:1800, catId:'lebensmittel', date:d, merchant:'Markt B', items:[{n:'Kaffee', g:'Vorrat & Tiefkühl', q:1, t:2000, k:'item'}, {n:'Coupon', g:'Sonstiges', q:1, t:-200, k:'discount'}, {n:'Pfand', g:'Pfand', q:1, t:-25, k:'deposit'}]});
+      es.put({id:'c', type:'expense', amount:500, catId:'lebensmittel', date:d, merchant:'Markt A', items:[{n:'Brot', g:'Brot & Backwaren', q:1, t:500}]}); }`);
     await go('statistik'); const t = await page.innerText('#view');
     ok(/Gespart durch Rabatte/.test(t) && /€\s3,00/.test(t), 'Summe fehlt'); ok(/auf 2 von 3 Bons · 9 %/.test(t), 'Quote: ' + (t.match(/auf .* Bons[^\n]*/) || [''])[0]);
     ok(!/Aktion Käse[\s\S]*Was ich kaufe/.test(t) && !/Was ich kaufe[\s\S]*Coupon[\s\S]*Rabatte/.test(t), 'Rabattzeile als Artikel gelistet');
@@ -324,7 +324,7 @@ async function addEntry({amount, merchant, cat, card}){
   });
   await test('Backup-Prüfung lässt saubere Daten unverändert', async () => {
     await fresh(); await page.click('[data-act="examples-load"]'); await page.waitForTimeout(500); await loadPlan();
-    await seed(`(p, es) => { p.persons = [{id:'pa', name:'Person A', color:1}]; p.personAlias = {markt:['pa']}; p.goals = [{id:'g1', name:'Rücklage', target:100000, due:'2027-06', catId:'', cardId:'', start:0, startDate:'${today()}'}]; es.put({id:'k1', type:'expense', amount:1299, catId:'lebensmittel', date:'${today()}', merchant:'Markt', note:'', persons:['pa'], tax:'wk', warrantyUntil:'2027-01-01', bankKeys:['x'], receipts:[{blobId:'b1'}], items:[{n:'Brot', raw:'BROT', g:'Brot & Gebäck', q:1, t:299, k:'item'}, {n:'Alt', t:-50}], ai:{status:'warn', findings:['Datum fehlt']}}); es.put({id:'k2', type:'expense', amount:5000, catId:'lebensmittel', date:'${today()}', merchant:'Markt', splits:[{catId:'lebensmittel', amount:3500}, {catId:'sonstiges', amount:1500}], items:[{n:'Brot', raw:'BROT', g:'Brot & Gebäck', q:1, t:3500, k:'item', c:'lebensmittel'}, {n:'Topf', raw:'TOPF', g:'Sonstiges', q:1, t:1500, k:'item', c:'sonstiges'}]}); }`);
+    await seed(`(p, es) => { p.persons = [{id:'pa', name:'Person A', color:1}]; p.personAlias = {markt:['pa']}; p.goals = [{id:'g1', name:'Rücklage', target:100000, due:'2027-06', catId:'', cardId:'', start:0, startDate:'${today()}'}]; es.put({id:'k1', type:'expense', amount:1299, catId:'lebensmittel', date:'${today()}', merchant:'Markt', note:'', persons:['pa'], tax:'wk', warrantyUntil:'2027-01-01', bankKeys:['x'], receipts:[{blobId:'b1'}], items:[{n:'Brot', raw:'BROT', g:'Brot & Backwaren', q:1, t:299, k:'item'}, {n:'Alt', t:-50}], ai:{status:'warn', findings:['Datum fehlt']}}); es.put({id:'k2', type:'expense', amount:5000, catId:'lebensmittel', date:'${today()}', merchant:'Markt', splits:[{catId:'lebensmittel', amount:3500}, {catId:'sonstiges', amount:1500}], items:[{n:'Brot', raw:'BROT', g:'Brot & Backwaren', q:1, t:3500, k:'item', c:'lebensmittel'}, {n:'Topf', raw:'TOPF', g:'Sonstiges', q:1, t:1500, k:'item', c:'sonstiges'}]}); }`);
     const r = await page.evaluate(() => { const canon = o => JSON.stringify(o, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(x => [x, v[x]])) : v);
       const diff = allEntries().filter(e => canon(cleanBackupEntry(e)) !== canon(e)).map(e => e.id);
       return {n:allEntries().length, diff, prof:canon(cleanBackupProfile(S.profile)) === canon(normalizeProfile(S.profile))}; });
@@ -399,7 +399,7 @@ async function addEntry({amount, merchant, cat, card}){
   });
   await test('Beleg-Scan: Artikel-Kategorien ergeben einen Aufteilungs-Vorschlag, Rabatt wird anteilig verteilt', async () => {
     await fresh(); await page.click('[data-act="settings"]'); await page.fill('#s-key-in', 'sk-ant-api03-' + 'T'.repeat(40)); await page.click('#s-key button[type=submit]'); await page.waitForTimeout(300);
-    scanReply = Object.assign({}, FAKE_SCAN, {total:20, receiptNo:'4712', savingsPrinted:1, items:[{name:'MILCH', clean:'Milch 1l', group:'Milch & Käse', cat:'lebensmittel', qty:1, total:6, kind:'item'}, {name:'BROT', clean:'Brot', group:'Brot & Gebäck', cat:null, qty:1, total:3, kind:'item'}, {name:'WINDELN', clean:'Windeln', group:'Baby & Kind', cat:'kinder', qty:1, total:9, kind:'item'}, {name:'SOCKEN', clean:'Socken', group:'Sonstiges', cat:'gehalt', qty:1, total:3, kind:'item'}, {name:'RABATT', clean:'Rabatt', group:'Sonstiges', cat:null, qty:1, total:-1, kind:'discount'}]});
+    scanReply = Object.assign({}, FAKE_SCAN, {total:20, receiptNo:'4712', savingsPrinted:1, items:[{name:'MILCH', clean:'Milch 1l', group:'Milch, Käse & Eier', cat:'lebensmittel', qty:1, total:6, kind:'item'}, {name:'BROT', clean:'Brot', group:'Brot & Gebäck', cat:null, qty:1, total:3, kind:'item'}, {name:'WINDELN', clean:'Windeln', group:'Baby & Kind', cat:'kinder', qty:1, total:9, kind:'item'}, {name:'SOCKEN', clean:'Socken', group:'Sonstiges', cat:'gehalt', qty:1, total:3, kind:'item'}, {name:'RABATT', clean:'Rabatt', group:'Sonstiges', cat:null, qty:1, total:-1, kind:'discount'}]});
     try {
       ok(/"cat": string\|null/.test(await page.evaluate(() => scanPrompt())), 'Prompt fragt keine Artikel-Kategorie ab');
       await go('uebersicht'); await page.setInputFiles('#receiptInput', {name:'bon2.png', mimeType:'image/png', buffer:TINY_PNG}); await page.waitForTimeout(2500);
@@ -420,7 +420,7 @@ async function addEntry({amount, merchant, cat, card}){
   });
   await test('Alte Belege: einmalige Aufteilung nach Warengruppen, andere Buchungen bleiben unverändert', async () => {
     await fresh();
-    const food = `{n:'Brot', raw:'BROT', g:'Brot & Gebäck', q:1, t:600, k:'item'}`, baby = `{n:'Windeln', raw:'WINDELN', g:'Baby & Kind', q:1, t:400, k:'item'}`;
+    const food = `{n:'Brot', raw:'BROT', g:'Brot & Backwaren', q:1, t:600, k:'item'}`, baby = `{n:'Windeln', raw:'WINDELN', g:'Baby & Kind', q:1, t:400, k:'item'}`;
     await seed(`(p, es) => { kv.delete('mig-split1');
       es.put({id:'m1', type:'expense', amount:1000, catId:'lebensmittel', date:'${today()}', merchant:'Markt', items:[${food}, ${baby}]});
       es.put({id:'m2', type:'expense', amount:600, catId:'lebensmittel', date:'${today()}', merchant:'Markt', items:[${food}]});
@@ -477,7 +477,7 @@ async function addEntry({amount, merchant, cat, card}){
   });
   await test('Großer Einkauf: alle 130 Positionen bleiben, 4,9 % USt gilt als normaler Satz', async () => {
     await fresh(); await page.click('[data-act="settings"]'); await page.fill('#s-key-in', 'sk-ant-api03-' + 'T'.repeat(40)); await page.click('#s-key button[type=submit]'); await page.waitForTimeout(300);
-    const items = []; for (let i = 0; i < 65; i++) items.push({name:'ARTIKEL ' + i, clean:'Artikel ' + i, group:'Vorrat & Konserven', cat:'lebensmittel', qty:1, total:2, kind:'item'}, {name:'Lidl Plus Rabatt', clean:'Rabatt', group:'Sonstiges', cat:'lebensmittel', qty:1, total:-0.1, kind:'discount'});
+    const items = []; for (let i = 0; i < 65; i++) items.push({name:'ARTIKEL ' + i, clean:'Artikel ' + i, group:'Vorrat & Tiefkühl', cat:'lebensmittel', qty:1, total:2, kind:'item'}, {name:'Lidl Plus Rabatt', clean:'Rabatt', group:'Sonstiges', cat:'lebensmittel', qty:1, total:-0.1, kind:'discount'});
     scanReply = Object.assign({}, FAKE_SCAN, {total:123.5, receiptNo:'7777', savingsPrinted:null, items, vat:[{rate:4.9, net:117.73, tax:5.77, gross:123.5}]});
     try {
       const pr = await page.evaluate(() => scanPrompt());
@@ -1248,15 +1248,15 @@ async function addEntry({amount, merchant, cat, card}){
     await page.evaluate(() => openEntry('b1')); await page.waitForTimeout(400);
     await page.click('#sheetBody summary:has-text("Artikel")'); await page.waitForTimeout(150);
     ok(await page.isVisible('[data-igrp="0"]'), 'keine Auswahl: ' + await page.evaluate(() => (document.querySelector('[data-icell="0"]') || {}).innerHTML));
-    await page.selectOption('[data-igrp="0"]', 'Tiefkühl'); await page.waitForTimeout(200);
+    await page.selectOption('[data-igrp="0"]', 'Snacks für unterwegs'); await page.waitForTimeout(200);
     await page.click('#f-save'); await page.waitForTimeout(500);
     const r = await page.evaluate(() => ({g:S.entries.get('b1').items[0].g, other:S.entries.get('b1').items[1].g, learned:S.profile.itemGroups, next:applyLearnedGroups([{n:'Pizzasnack', raw:'', g:'Sonstiges'}])[0].g}));
-    ok(r.g === 'Tiefkühl' && r.other === 'Obst & Gemüse' && r.next === 'Tiefkühl', JSON.stringify(r));
+    ok(r.g === 'Snacks für unterwegs' && r.other === 'Obst & Gemüse' && r.next === 'Snacks für unterwegs', JSON.stringify(r));
   });
   await test('Artikel von Hand: Vorschläge aus bekannten Artikeln (andere Schreibweise), Preis übernommen, hinzufügen, entfernen, speichern', async () => {
     await fresh();
     const y = (() => { const d = new Date(today() + 'T12:00:00'); d.setDate(d.getDate() - 3); return d.toISOString().slice(0, 10); })();
-    await seed(`(p, es) => { es.put({id:'r1', type:'expense', amount:1068, catId:'lebensmittel', date:'${y}', merchant:'Spar', items:[{n:'Trauben weiß', raw:'', g:'Obst & Gemüse', q:1, t:329, k:'item'}, {n:'Landfrischkäse', raw:'', g:'Milch & Käse', q:1, t:279, k:'item'}]});
+    await seed(`(p, es) => { es.put({id:'r1', type:'expense', amount:1068, catId:'lebensmittel', date:'${y}', merchant:'Spar', items:[{n:'Trauben weiß', raw:'', g:'Obst & Gemüse', q:1, t:329, k:'item'}, {n:'Landfrischkäse', raw:'', g:'Milch, Käse & Eier', q:1, t:279, k:'item'}]});
       es.put({id:'b2', type:'expense', amount:2000, catId:'lebensmittel', date:'${today()}', merchant:'Billa', source:'bank'}); }`);
     await page.evaluate(() => openEntry('b2')); await page.waitForTimeout(400);
     await page.click('#sheetBody summary:has-text("Artikel")'); await page.waitForTimeout(150);
@@ -1265,16 +1265,25 @@ async function addEntry({amount, merchant, cat, card}){
     await page.click('#f-isugg [data-sug="0"]'); await page.waitForTimeout(100);
     ok((await page.inputValue('#f-iname')) === 'Trauben weiß' && (await page.inputValue('#f-iprice')) === '3,29' && (await page.inputValue('#f-igrp')) === 'Obst & Gemüse', 'nicht übernommen');
     await page.click('#f-iadd'); await page.waitForTimeout(100);
-    await page.fill('#f-iname', 'Zahnpasta'); await page.fill('#f-iqty', '2'); await page.fill('#f-iprice', '5,98'); await page.selectOption('#f-igrp', 'Drogerie & Hygiene'); await page.click('#f-iadd'); await page.waitForTimeout(100);
+    await page.fill('#f-iname', 'Zahnpasta'); await page.fill('#f-iqty', '2'); await page.fill('#f-iprice', '5,98'); await page.selectOption('#f-igrp', 'Drogerie & Körperpflege'); await page.click('#f-iadd'); await page.waitForTimeout(100);
     await page.fill('#f-iname', 'Falsch'); await page.fill('#f-iprice', '1'); await page.click('#f-iadd'); await page.waitForTimeout(100);
     await page.click('[data-idel="2"]'); await page.waitForTimeout(100);
     ok(/Artikel \(2\)/.test(await page.innerText('#f-items-sum')) && /9,27 von € ?20,00/.test((await page.innerText('#f-isum')).replace(/\s/g, ' ')), 'Liste: ' + await page.innerText('#f-isum'));
     await page.click('#f-save'); await page.waitForTimeout(500);
     const it = await page.evaluate(() => S.entries.get('b2').items.map(i => [i.n, i.g, i.q, i.t, !!i.manual].join()));
-    ok(it.length === 2 && it[0] === 'Trauben weiß,Obst & Gemüse,1,329,true' && it[1] === 'Zahnpasta,Drogerie & Hygiene,2,598,true', JSON.stringify(it));
+    ok(it.length === 2 && it[0] === 'Trauben weiß,Obst & Gemüse,1,329,true' && it[1] === 'Zahnpasta,Drogerie & Körperpflege,2,598,true', JSON.stringify(it));
     await page.evaluate(() => openEntry('b2')); await page.waitForTimeout(300);
     ok(/Nach Artikeln aufteilen/.test(await page.innerText('#sheetBody')), 'Aufteilen nach Artikeln fehlt');
     await closeSheet();
+  });
+  await test('Warengruppen: alte Gruppen werden einmalig umgestellt, Aufteilen nutzt die neuen Gruppen', async () => {
+    await fresh();
+    await seed(`(p, es) => { p.itemGroups = {fischstaebchen:'Tiefkühl', hundefutter:'Tier'}; es.put({id:'m1', type:'expense', amount:1500, catId:'lebensmittel', date:'${today()}', merchant:'Markt', items:[{n:'Lachs', g:'Fisch', q:1, t:500, k:'item'}, {n:'Erbsen', g:'Tiefkühl', q:1, t:300, k:'item'}, {n:'Shampoo', g:'Drogerie & Hygiene', q:1, t:400, k:'item'}, {n:'Futter', g:'Tier', q:1, t:300, k:'item'}]}); }`);
+    await page.evaluate(() => kvSet('mig-groups2', 0)); await page.reload(); await page.waitForTimeout(800);
+    const r = await page.evaluate(() => ({g:S.entries.get('m1').items.map(i => i.g).join('|'), m:JSON.stringify(S.profile.itemGroups)}));
+    ok(r.g === 'Fleisch, Wurst & Fisch|Vorrat & Tiefkühl|Drogerie & Körperpflege|Sonstiges' && /Vorrat & Tiefkühl/.test(r.m) && /Sonstiges/.test(r.m), JSON.stringify(r));
+    const sp = await page.evaluate(() => JSON.stringify(splitFromItems([{n:'Jacke', g:'Kleidung & Schuhe', q:1, t:5000, k:'item'}, {n:'Brot', g:'Brot & Backwaren', q:1, t:300, k:'item'}], 5300, 'lebensmittel', true)));
+    ok(/shopping/.test(sp) && /lebensmittel/.test(sp), 'Aufteilen: ' + sp);
   });
   await test('Netzwerk: nur eigene Dateien und api.anthropic.com', async () => {
     await fresh(); const hosts = new Set(); page.on('request', q => hosts.add(new URL(q.url()).host));

@@ -100,16 +100,24 @@ async function aiParts(blobs){
   }
   return out.slice(0, 40);
 }
-const ITEM_GROUPS = ['Getränke','Obst & Gemüse','Brot & Gebäck','Milch & Käse','Fleisch & Wurst','Fisch','Tiefkühl','Vorrat & Konserven','Süßes & Snacks','Alkohol','Drogerie & Hygiene','Haushalt & Reinigung','Baby & Kind','Tier','Pfand','Sonstiges'];
+/* Warengruppen für den Alltag: Supermarkt etwas gröber, dazu Einkäufe außerhalb (angelehnt an COICOP). Pfand und Sonstiges sind technisch */
+const ITEM_GROUPS = ['Obst & Gemüse','Brot & Backwaren','Milch, Käse & Eier','Fleisch, Wurst & Fisch','Vorrat & Tiefkühl','Süßes & Snacks','Snacks für unterwegs','Getränke','Alkohol',
+  'Drogerie & Körperpflege','Haushalt & Reinigung','Apotheke & Gesundheit','Baby & Kind',
+  'Kleidung & Schuhe','Elektronik & Technik','Einrichtung & Geräte','Heimwerken & Garten','Sport & Freizeit','Pfand','Sonstiges'];
+/* frühere Gruppennamen → neue */
+const OLD_GROUPS = {'Brot & Gebäck':'Brot & Backwaren', 'Milch & Käse':'Milch, Käse & Eier', 'Fleisch & Wurst':'Fleisch, Wurst & Fisch', 'Fisch':'Fleisch, Wurst & Fisch', 'Tiefkühl':'Vorrat & Tiefkühl',
+  'Vorrat & Konserven':'Vorrat & Tiefkühl', 'Drogerie & Hygiene':'Drogerie & Körperpflege', 'Tier':'Sonstiges'};
+const GROUP_HINTS = 'Vorrat & Tiefkühl: pasta, rice, flour, oil, spices, canned and frozen food; Snacks für unterwegs: ready-to-eat on the go, e.g. Leberkässemmel, belegtes Brot, Pizzasnack, coffee to go; Getränke: non-alcoholic incl. coffee and tea; Drogerie & Körperpflege: toothpaste, shower gel, cosmetics, diapers go to Baby & Kind; Apotheke & Gesundheit: medicine, plasters, vitamins; Einrichtung & Geräte: furniture, decoration, kitchenware, appliances; Heimwerken & Garten: DIY, tools, paint, plants, soil; Sport & Freizeit: sports gear, toys for adults, tickets, hobby';
+const normGroup = g => ITEM_GROUPS.includes(g) ? g : hasOwn(OLD_GROUPS, g) ? OLD_GROUPS[g] : 'Sonstiges';
 function normItems(list){
   return (Array.isArray(list) ? list : []).filter(i => i && (i.clean || i.name) && num(i.total) != null).slice(0, 300).map(i => Object.assign({
-    n:String(i.clean || i.name).trim().slice(0, 60), raw:String(i.name || '').trim().slice(0, 60), g:ITEM_GROUPS.includes(i.group) ? i.group : 'Sonstiges',
+    n:String(i.clean || i.name).trim().slice(0, 60), raw:String(i.name || '').trim().slice(0, 60), g:normGroup(i.group),
     q:Math.max(0.001, num(i.qty) || 1), t:Math.round(num(i.total) * 100), k:i.kind === 'discount' || i.kind === 'deposit' ? i.kind : (i.group === 'Pfand' ? 'deposit' : (num(i.total) < 0 ? 'discount' : 'item'))},
     splitCat(i.cat) ? {c:i.cat} : null));
 }
 /* Von Hand korrigierte Warengruppen: je Artikelname gemerkt (nur auf dem Gerät), beim nächsten Beleg automatisch übernommen */
 const itemKey = n => String(n || '').toLowerCase().replace(/[^a-z0-9äöüß]+/g, ' ').trim().slice(0, 60);
-const learnedGroup = n => { const g = ((S.profile.itemGroups || {})[itemKey(n)]); return ITEM_GROUPS.includes(g) ? g : ''; };
+const learnedGroup = n => { const g = ((S.profile.itemGroups || {})[itemKey(n)]); return g ? normGroup(g) : ''; };
 async function learnItemGroup(n, g){
   const k = itemKey(n); if (!k || !ITEM_GROUPS.includes(g)) return;
   const p = clean(S.profile), m = Object.assign({}, p.itemGroups || {}); delete m[k]; m[k] = g;
@@ -154,11 +162,22 @@ const splitCat = id => typeof id === 'string' && cats().some(c => c.id === id &&
 const splitCats = () => cats().filter(c => c.kind === 'expense' && !c.saving);
 /* Was in welche Kategorie gehört – als Hinweis für die KI und für alte Belege ohne Artikel-Kategorie */
 const CAT_SCOPE = {lebensmittel:'groceries for home: food, drinks, Pfand; NOT restaurants, takeaway, fast food or cafés', freizeit:'eating out: restaurants, takeaway, delivery, fast food, cafés, canteen; cinema, events, leisure', haushalt:'drugstore, hygiene, cleaning and household articles', kinder:'nappies, baby food, toys, children\'s articles', shopping:'clothing, shoes, textiles (also for children)', schule:'school supplies', gesundheit:'medicine, pharmacy products', geschenke:'gift articles', mobilitaet:'fuel'};
-const GROUP_CAT = Object.assign({'Drogerie & Hygiene':'haushalt', 'Haushalt & Reinigung':'haushalt', 'Baby & Kind':'kinder', Pfand:'lebensmittel'}, Object.fromEntries(ITEM_GROUPS.slice(0, 10).map(g => [g, 'lebensmittel'])));
+/* Warengruppe → Budget-Kategorie beim Aufteilen: erste vorhandene Kategorie aus der Liste, sonst eine passend benannte */
+const GROUP_CAT_CAND = {'Drogerie & Körperpflege':[['drogerie', 'gesundheit', 'haushalt'], /drogerie|körperpflege|hygiene/i], 'Apotheke & Gesundheit':[['gesundheit', 'apotheke'], /gesundheit|apotheke/i],
+  'Haushalt & Reinigung':[['haushalt'], /haushalt/i], 'Baby & Kind':[['kinder', 'kind', 'baby'], /kind|baby/i], 'Kleidung & Schuhe':[['kleidung', 'shopping'], /kleidung|shopping/i],
+  'Elektronik & Technik':[['elektronik', 'technik', 'shopping'], /elektronik|technik|shopping/i], 'Einrichtung & Geräte':[['haushalt', 'einrichtung', 'wohnen'], /haushalt|einrichtung/i],
+  'Heimwerken & Garten':[['garten', 'heimwerken', 'haushalt', 'wohnen'], /garten|heimwerk|baumarkt|haushalt/i], 'Sport & Freizeit':[['sport', 'freizeit'], /sport|freizeit/i]};
+function groupCat(g){
+  if (!g || g === 'Sonstiges') return '';
+  const [ids, rx] = GROUP_CAT_CAND[g] || [['lebensmittel'], /lebensmittel/i];
+  for (const id of ids) if (splitCat(id)) return id;
+  const c = cats().find(c => c.kind === 'expense' && !c.saving && rx.test(c.name) && splitCat(c.id));
+  return c ? c.id : '';
+}
 /* Kategorie eines Artikels: die gespeicherte, sonst aus der Warengruppe geraten, sonst die der Buchung */
 function itemCat(it, main, guess){
   if (splitCat(it.c)) return it.c;
-  const g = guess && hasOwn(GROUP_CAT, it.g) ? GROUP_CAT[it.g] : '';
+  const g = guess ? groupCat(it.g) : '';
   return g && splitCat(g) ? g : main;
 }
 /* Aufteilung aus den Artikeln: Preise zählen für ihre Kategorie, Rabatte mit Kategorie mindern diese, alle übrigen Abzüge verteilen sich anteilig.
@@ -192,7 +211,7 @@ const list = cats().filter(c => c.kind === 'expense').map(c => c.id + ' = ' + c.
     '{"merchant": string|null, "date": "YYYY-MM-DD"|null, "total": number|null, "currency": string, "docType": "kassenbon"|"rechnung"|"sonstiges", "isRefund": boolean, ' +
     '"items": [{"name": string, "clean": string, "group": string, "cat": string|null, "qty": number|null, "total": number, "kind": "item"|"discount"|"deposit"}], "savingsPrinted": number|null, "receiptNo": string|null, "taxHint": "wk"|"sa"|"agb"|"kb"|null, "warrantyMonths": number|null, "vat": [{"rate": number, "net": number|null, "tax": number|null, "gross": number|null}], ' +
     '"paymentHint": string|null, "cardLast4": string|null, "dueDate": "YYYY-MM-DD"|null, "categoryId": string, "note": string, "issues": [string], "confidence": number}\n' +
-    'Field rules:\n- merchant: the short brand or shop name people use, without legal form, country or branch ("Lidl", not "Lidl Österreich GmbH, Filiale Musterort").\n- total: the amount actually paid or owed, in currency units (23.45), positive.\n- items: line items with their line totals; discounts and Pfand returns as negative totals. List EVERY line of the receipt, however long it is (100 or more lines are normal for a big shop); never shorten, summarise or stop early. kind = "discount" for every price reduction line directly below an article (Rabatt, Aktion, Coupon, Lidl Plus Rabatt, Preisvorteil, Mengenrabatt, Mitarbeiterrabatt, "-20%"), "deposit" for Pfand, otherwise "item". Never list summary lines at the end such as "Sie haben gespart", "Ersparnis gesamt" or "Preisvorteil gesamt" as items; put that printed total savings amount (positive) into savingsPrinted, else null.\n- receiptNo: the printed receipt or invoice number (Bon-Nr., Beleg-Nr., Rechnungsnummer, Transaktions-Nr.) exactly as printed, else null.\n- taxHint (Austrian Arbeitnehmerveranlagung), only when clearly applicable, else null: "wk" Werbungskosten (Fachliteratur, Arbeitsmittel, Fortbildung, Arbeitskleidung), "agb" außergewöhnliche Belastung (Arzt, Zahnarzt, Medikamente auf Rezept, Brille, Therapie), "kb" Kinderbetreuung (Kindergarten, Hort, Tagesmutter), "sa" Sonderausgaben (Spenden, Kirchenbeitrag).\n- warrantyMonths: for durable goods (electronics, household appliances, tools, furniture, bicycles) the printed guarantee in months, otherwise 24; for consumables, food, services or subscriptions null. name = exactly as printed; clean = readable German product name without codes (e.g. "MIN.WASS.PRICK 6X1,5L" -> "Mineralwasser prickelnd 6×1,5 l"); qty = number of units if printed, else 1; group = one of: ' + ITEM_GROUPS.join(', ') + '. cat = the id from the category list below that fits this single product, judged by what the product is and not by the shop (one supermarket receipt can contain food, drugstore articles, children\'s articles and clothing); for a discount line the cat of the item it reduces, or null when it applies to the whole receipt; null when unsure.\n' +
+    'Field rules:\n- merchant: the short brand or shop name people use, without legal form, country or branch ("Lidl", not "Lidl Österreich GmbH, Filiale Musterort").\n- total: the amount actually paid or owed, in currency units (23.45), positive.\n- items: line items with their line totals; discounts and Pfand returns as negative totals. List EVERY line of the receipt, however long it is (100 or more lines are normal for a big shop); never shorten, summarise or stop early. kind = "discount" for every price reduction line directly below an article (Rabatt, Aktion, Coupon, Lidl Plus Rabatt, Preisvorteil, Mengenrabatt, Mitarbeiterrabatt, "-20%"), "deposit" for Pfand, otherwise "item". Never list summary lines at the end such as "Sie haben gespart", "Ersparnis gesamt" or "Preisvorteil gesamt" as items; put that printed total savings amount (positive) into savingsPrinted, else null.\n- receiptNo: the printed receipt or invoice number (Bon-Nr., Beleg-Nr., Rechnungsnummer, Transaktions-Nr.) exactly as printed, else null.\n- taxHint (Austrian Arbeitnehmerveranlagung), only when clearly applicable, else null: "wk" Werbungskosten (Fachliteratur, Arbeitsmittel, Fortbildung, Arbeitskleidung), "agb" außergewöhnliche Belastung (Arzt, Zahnarzt, Medikamente auf Rezept, Brille, Therapie), "kb" Kinderbetreuung (Kindergarten, Hort, Tagesmutter), "sa" Sonderausgaben (Spenden, Kirchenbeitrag).\n- warrantyMonths: for durable goods (electronics, household appliances, tools, furniture, bicycles) the printed guarantee in months, otherwise 24; for consumables, food, services or subscriptions null. name = exactly as printed; clean = readable German product name without codes (e.g. "MIN.WASS.PRICK 6X1,5L" -> "Mineralwasser prickelnd 6×1,5 l"); qty = number of units if printed, else 1; group = one of: ' + ITEM_GROUPS.join(', ') + ' (' + GROUP_HINTS + '). cat = the id from the category list below that fits this single product, judged by what the product is and not by the shop (one supermarket receipt can contain food, drugstore articles, children\'s articles and clothing); for a discount line the cat of the item it reduces, or null when it applies to the whole receipt; null when unsure.\n' +
     '- vat: one entry per tax rate in percent (20, 13, 10, 4.9, 19, 7, 0) as printed in the tax summary.\n- paymentHint: how it was paid as printed, e.g. "Visa", "Maestro", "Bar", "Apple Pay Mastercard".\n' +
     '- cardLast4: last four card digits if printed (masked numbers like ****1234), else null.\n- dueDate: payment due date on invoices only.\n' +
     '- categoryId: the id that fits the largest part of the receipt, from this list:\n' + list + '\n' +
